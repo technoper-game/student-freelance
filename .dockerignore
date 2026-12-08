@@ -1,0 +1,11 @@
+.git
+node_modules
+.env
+.wwebjs_auth
+.wwebjs_cache
+marketplace.sqlite
+marketplace.sqlite-journal
+private_uploads
+public/uploads
+firebase.txt
+start.bat

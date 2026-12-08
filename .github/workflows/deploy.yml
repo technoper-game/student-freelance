@@ -1,0 +1,56 @@
+name: Deploy & Publish Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  verify-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run syntax and startup smoke test
+        env:
+          JWT_SECRET: ci_test_secret_key_minimum_32_chars_long_12345
+          APP_BASE_URL: https://example.com
+          ADMIN_EMAIL: admin@example.com
+          ADMIN_PASSWORD: CiTestPassword123!
+          DB_PATH: /tmp/ci-test.sqlite
+        run: |
+          node --check server.js
+          node -e "
+            const { spawn } = require('child_process');
+            const srv = spawn('node', ['server.js'], { stdio: ['ignore', 'pipe', 'pipe'] });
+            srv.stdout.on('data', async (d) => {
+              if (d.toString().includes('3000')) {
+                try {
+                  const res = await fetch('http://localhost:3000/api/health');
+                  const data = await res.json();
+                  if (!res.ok || data.status !== 'ok') process.exit(1);
+                  console.log('Health check passed:', data);
+                  srv.kill('SIGTERM');
+                  process.exit(0);
+                } catch (e) {
+                  console.error(e);
+                  srv.kill('SIGTERM');
+                  process.exit(1);
+                }
+              }
+            });
+          "
+
+      - name: Trigger Render Deploy Hook (optional)
+        if: secrets.RENDER_DEPLOY_HOOK_URL != ''
+        run: curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
