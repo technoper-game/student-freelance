@@ -1,12 +1,14 @@
 require('dotenv').config();
 const express = require('express');
-const sqlite3 = require('sqlite3').verbose();
+const { MongoClient } = require('mongodb');
+const { google } = require('googleapis');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const multer = require('multer');
 const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
+const { Readable } = require('stream');
 const cors = require('cors');
 const nodemailer = require('nodemailer');
 
@@ -15,6 +17,10 @@ const PORT = process.env.PORT || 3000;
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET || JWT_SECRET.length < 32) {
     throw new Error('JWT_SECRET must be set to a random string of at least 32 characters.');
+}
+const MONGODB_URI = process.env.MONGODB_URI;
+if (!MONGODB_URI) {
+    throw new Error('MONGODB_URI must be set to your MongoDB Atlas connection string.');
 }
 if (process.env.NODE_ENV === 'production' && !process.env.APP_BASE_URL) {
     throw new Error('APP_BASE_URL must be set to the public HTTPS site URL in production.');
@@ -26,11 +32,8 @@ if (Boolean(process.env.ADMIN_EMAIL) !== Boolean(process.env.ADMIN_PASSWORD)) {
 const GMAIL_EMAIL = process.env.GMAIL_EMAIL;
 const GMAIL_APP_PASSWORD = process.env.GMAIL_APP_PASSWORD;
 const APP_BASE_URL = (process.env.APP_BASE_URL || `http://localhost:${PORT}`).replace(/\/+$/, '');
-const DATA_DIR = process.env.DATA_DIR || __dirname;
-const DB_PATH = process.env.DB_PATH || path.join(DATA_DIR, 'marketplace.sqlite');
-if (!fs.existsSync(path.dirname(DB_PATH))) {
-    fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
-}
+const DB_NAME = process.env.MONGODB_DB_NAME || 'technodev_marketplace';
+
 const transporter = GMAIL_EMAIL && GMAIL_APP_PASSWORD
     ? nodemailer.createTransport({ service: 'gmail', auth: { user: GMAIL_EMAIL, pass: GMAIL_APP_PASSWORD } })
     : null;
@@ -40,6 +43,75 @@ function sendEmail(message) {
     return transporter.sendMail({ from: GMAIL_EMAIL, ...message });
 }
 
+// --- GOOGLE DRIVE STORAGE SETUP (OAuth2 for Personal Gmail Drive) ---
+const GOOGLE_DRIVE_CLIENT_ID = process.env.GOOGLE_DRIVE_CLIENT_ID;
+const GOOGLE_DRIVE_CLIENT_SECRET = process.env.GOOGLE_DRIVE_CLIENT_SECRET;
+const GOOGLE_DRIVE_REFRESH_TOKEN = process.env.GOOGLE_DRIVE_REFRESH_TOKEN;
+const GOOGLE_DRIVE_FOLDER_ID = process.env.GOOGLE_DRIVE_FOLDER_ID || null;
+
+let driveClient = null;
+if (GOOGLE_DRIVE_CLIENT_ID && GOOGLE_DRIVE_CLIENT_SECRET && GOOGLE_DRIVE_REFRESH_TOKEN) {
+    const oauth2Client = new google.auth.OAuth2(
+        GOOGLE_DRIVE_CLIENT_ID,
+        GOOGLE_DRIVE_CLIENT_SECRET,
+        'http://localhost:3333/oauth2callback'
+    );
+    oauth2Client.setCredentials({ refresh_token: GOOGLE_DRIVE_REFRESH_TOKEN });
+    driveClient = google.drive({ version: 'v3', auth: oauth2Client });
+}
+
+const localFallbackUploadDir = path.join(__dirname, 'private_uploads');
+const legacyUploadDir = path.join(__dirname, 'public', 'uploads');
+
+async function storeIdCardFile(file) {
+    const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
+    const safeName = `${crypto.randomBytes(16).toString('hex')}${ext}`;
+
+    if (driveClient) {
+        const fileMetadata = {
+            name: safeName,
+            ...(GOOGLE_DRIVE_FOLDER_ID ? { parents: [GOOGLE_DRIVE_FOLDER_ID] } : {})
+        };
+        const media = {
+            mimeType: file.mimetype,
+            body: Readable.from(file.buffer)
+        };
+        const created = await driveClient.files.create({
+            requestBody: fileMetadata,
+            media,
+            fields: 'id'
+        });
+        return `gdrive:${created.data.id}`;
+    }
+
+    if (process.env.NODE_ENV === 'production') {
+        throw new Error('Google Drive storage is not configured. Set GOOGLE_DRIVE_CLIENT_ID, GOOGLE_DRIVE_CLIENT_SECRET, and GOOGLE_DRIVE_REFRESH_TOKEN.');
+    }
+
+    if (!fs.existsSync(localFallbackUploadDir)) fs.mkdirSync(localFallbackUploadDir, { recursive: true });
+    fs.writeFileSync(path.join(localFallbackUploadDir, safeName), file.buffer);
+    return safeName;
+}
+
+async function removeStoredFile(storedRef) {
+    if (!storedRef) return;
+    if (storedRef.startsWith('gdrive:')) {
+        const fileId = storedRef.slice('gdrive:'.length);
+        if (driveClient && /^[a-zA-Z0-9_-]+$/.test(fileId)) {
+            await driveClient.files.delete({ fileId }).catch(() => {});
+        }
+        return;
+    }
+    const filename = path.basename(storedRef);
+    if (!/^[a-f0-9]{32}\.(?:jpg|jpeg|png|webp)$/i.test(filename)) return;
+    for (const dir of [localFallbackUploadDir, legacyUploadDir]) {
+        const fullPath = path.join(dir, filename);
+        if (fs.existsSync(fullPath)) {
+            fs.unlink(fullPath, () => {});
+        }
+    }
+}
+
 app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json());
@@ -47,25 +119,29 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.static('public'));
 
 // Health & readiness probe for cloud hosting platforms (Render, Railway, Fly.io)
-app.get('/api/health', (req, res) => {
-    res.json({
-        status: 'ok',
+app.get('/api/health', async (req, res) => {
+    let dbConnected = false;
+    try {
+        if (db) {
+            await db.command({ ping: 1 });
+            dbConnected = true;
+        }
+    } catch {
+        dbConnected = false;
+    }
+    res.status(dbConnected ? 200 : 503).json({
+        status: dbConnected ? 'ok' : 'degraded',
         uptime: Math.round(process.uptime()),
         environment: process.env.NODE_ENV || 'development',
+        database: dbConnected ? 'mongodb_connected' : 'disconnected',
+        driveConfigured: Boolean(driveClient),
         emailConfigured: Boolean(transporter)
     });
 });
 
-// Store student ID uploads outside public/ so they are never publicly accessible
-const privateUploadDir = process.env.UPLOAD_DIR || path.join(DATA_DIR, 'private_uploads');
-const legacyUploadDir = path.join(__dirname, 'public', 'uploads');
-if (!fs.existsSync(privateUploadDir)) fs.mkdirSync(privateUploadDir, { recursive: true });
-
+// Memory storage so uploaded School IDs stream directly into Google Drive without touching disk
 const upload = multer({
-    storage: multer.diskStorage({
-        destination: (req, file, cb) => cb(null, privateUploadDir),
-        filename: (req, file, cb) => cb(null, `${crypto.randomBytes(16).toString('hex')}${path.extname(file.originalname).toLowerCase()}`)
-    }),
+    storage: multer.memoryStorage(),
     limits: { fileSize: 5 * 1024 * 1024 },
     fileFilter: (req, file, cb) => {
         if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
@@ -75,90 +151,95 @@ const upload = multer({
     }
 });
 
-function removeStoredFile(storedPath) {
-    if (!storedPath) return;
-    const filename = path.basename(storedPath);
-    if (!/^[a-f0-9]{32}\.(?:jpg|jpeg|png|webp)$/i.test(filename)) return;
-    for (const dir of [privateUploadDir, legacyUploadDir]) {
-        const fullPath = path.join(dir, filename);
-        if (fs.existsSync(fullPath)) {
-            fs.unlink(fullPath, () => {});
-        }
-    }
+// --- MONGODB ATLAS SETUP ---
+const mongoClient = new MongoClient(MONGODB_URI);
+let db;
+let usersCol;
+let jobsCol;
+let bidsCol;
+let reportsCol;
+let messagesCol;
+let feedbacksCol;
+let followsCol;
+let countersCol;
+
+async function nextSequence(name) {
+    const res = await countersCol.findOneAndUpdate(
+        { _id: name },
+        { $inc: { seq: 1 } },
+        { upsert: true, returnDocument: 'after' }
+    );
+    return res.seq;
 }
 
-const db = new sqlite3.Database(DB_PATH);
-function dbRun(sql, params = []) {
-    return new Promise((resolve, reject) => {
-        db.run(sql, params, function (err) {
-            if (err) return reject(err);
-            resolve({ lastID: this.lastID, changes: this.changes });
-        });
-    });
-}
-
-function dbGet(sql, params = []) {
-    return new Promise((resolve, reject) => db.get(sql, params, (err, row) => err ? reject(err) : resolve(row)));
-}
-
-function dbAll(sql, params = []) {
-    return new Promise((resolve, reject) => db.all(sql, params, (err, rows) => err ? reject(err) : resolve(rows)));
-}
-
-async function ensureColumn(table, column, definition) {
-    const columns = await dbAll(`PRAGMA table_info(${table})`);
-    if (!columns.some((item) => item.name === column)) {
-        await dbRun(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
-    }
+function parseIntId(raw) {
+    const num = Number(raw);
+    return Number.isSafeInteger(num) && num > 0 ? num : null;
 }
 
 async function initializeDatabase() {
-    await dbRun('PRAGMA foreign_keys = ON');
-    await dbRun(`CREATE TABLE IF NOT EXISTS users (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, email TEXT UNIQUE, phone TEXT UNIQUE, password TEXT, role TEXT, dob DATE, schoolName TEXT, gradeOrYear TEXT, idCardUrl TEXT, upiId TEXT, walletBalance INTEGER DEFAULT 0, isEmailVerified BOOLEAN DEFAULT 0, verificationToken TEXT, phoneOtp TEXT, isPhoneVerified BOOLEAN DEFAULT 1, resetToken TEXT, resetTokenExpiry DATETIME, isVerified BOOLEAN DEFAULT 0, isReverify BOOLEAN DEFAULT 0, isRejected BOOLEAN DEFAULT 0, isAdmin BOOLEAN DEFAULT 0,
-        parent_name TEXT, parent_email TEXT, parent_phone TEXT, parent_upi_id TEXT, parent_id_image_path TEXT, parent_verification_status TEXT DEFAULT 'PENDING', is_parent_verified BOOLEAN DEFAULT 0
-    )`);
-    await dbRun(`CREATE TABLE IF NOT EXISTS jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, buyerId INTEGER, developerId INTEGER, title TEXT, description TEXT, budget INTEGER, status TEXT DEFAULT 'open', deliverableUrl TEXT, reviewScore INTEGER, reviewText TEXT, createdAt DATETIME DEFAULT CURRENT_TIMESTAMP)`);
-    await dbRun(`CREATE TABLE IF NOT EXISTS bids (id INTEGER PRIMARY KEY AUTOINCREMENT, jobId INTEGER, developerId INTEGER, amount INTEGER, message TEXT, createdAt DATETIME DEFAULT CURRENT_TIMESTAMP)`);
-    await dbRun(`CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, reportedUserId INTEGER, reporterId INTEGER, reason TEXT, createdAt DATETIME DEFAULT CURRENT_TIMESTAMP)`);
-    await dbRun(`CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, jobId INTEGER, senderId INTEGER, text TEXT, createdAt DATETIME DEFAULT CURRENT_TIMESTAMP)`);
-    await dbRun(`CREATE TABLE IF NOT EXISTS feedbacks (id INTEGER PRIMARY KEY AUTOINCREMENT, userId INTEGER, type TEXT, message TEXT, createdAt DATETIME DEFAULT CURRENT_TIMESTAMP)`);
-    await dbRun(`CREATE TABLE IF NOT EXISTS follows (followerId INTEGER, followingId INTEGER, PRIMARY KEY(followerId, followingId))`);
+    await mongoClient.connect();
+    db = mongoClient.db(DB_NAME);
+    usersCol = db.collection('users');
+    jobsCol = db.collection('jobs');
+    bidsCol = db.collection('bids');
+    reportsCol = db.collection('reports');
+    messagesCol = db.collection('messages');
+    feedbacksCol = db.collection('feedbacks');
+    followsCol = db.collection('follows');
+    countersCol = db.collection('counters');
 
-    await ensureColumn('users', 'phoneOtpExpiry', 'INTEGER');
-    await ensureColumn('users', 'parentApprovalToken', 'TEXT');
-    await ensureColumn('users', 'parentApprovalTokenExpiry', 'INTEGER');
-    await ensureColumn('users', 'isAdminApproved', 'INTEGER NOT NULL DEFAULT 0');
-    await ensureColumn('jobs', 'fundedUtr', 'TEXT');
-    await ensureColumn('jobs', 'fundedAt', 'TEXT');
-    await ensureColumn('jobs', 'fundingVerified', 'INTEGER NOT NULL DEFAULT 0');
-    await ensureColumn('jobs', 'paidOutUtr', 'TEXT');
-    await ensureColumn('jobs', 'paidOutAt', 'TEXT');
-    await ensureColumn('jobs', 'payoutRequested', 'INTEGER NOT NULL DEFAULT 0');
+    await Promise.all([
+        usersCol.createIndex({ id: 1 }, { unique: true }),
+        usersCol.createIndex({ email: 1 }, { unique: true }),
+        usersCol.createIndex({ phone: 1 }, { unique: true }),
+        usersCol.createIndex({ verificationToken: 1 }, { sparse: true }),
+        usersCol.createIndex({ parentApprovalToken: 1 }, { sparse: true }),
+        usersCol.createIndex({ resetToken: 1 }, { sparse: true }),
+        jobsCol.createIndex({ id: 1 }, { unique: true }),
+        jobsCol.createIndex({ status: 1 }),
+        jobsCol.createIndex({ buyerId: 1 }),
+        jobsCol.createIndex({ developerId: 1 }),
+        bidsCol.createIndex({ id: 1 }, { unique: true }),
+        bidsCol.createIndex({ jobId: 1, developerId: 1 }, { unique: true }),
+        messagesCol.createIndex({ id: 1 }, { unique: true }),
+        messagesCol.createIndex({ jobId: 1, createdAt: 1 }),
+        reportsCol.createIndex({ id: 1 }, { unique: true }),
+        feedbacksCol.createIndex({ id: 1 }, { unique: true }),
+        followsCol.createIndex({ followerId: 1, followingId: 1 }, { unique: true })
+    ]);
 
-    // Backfill isAdminApproved for previously verified developer accounts
-    await dbRun(`UPDATE users SET isAdminApproved = 1 WHERE role = 'developer' AND isVerified = 1 AND isAdminApproved = 0`);
-
-    // Performance indexes
-    await dbRun('CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status)');
-    await dbRun('CREATE INDEX IF NOT EXISTS idx_jobs_buyer ON jobs(buyerId)');
-    await dbRun('CREATE INDEX IF NOT EXISTS idx_jobs_developer ON jobs(developerId)');
-    await dbRun('CREATE INDEX IF NOT EXISTS idx_bids_job ON bids(jobId)');
-    await dbRun('CREATE INDEX IF NOT EXISTS idx_bids_dev ON bids(developerId)');
-    await dbRun('CREATE INDEX IF NOT EXISTS idx_messages_job ON messages(jobId)');
-
-    await dbRun("DELETE FROM users WHERE email = 'admin@system.com' AND name = 'System Admin'");
+    await usersCol.deleteOne({ email: 'admin@system.com', name: 'System Admin' });
     if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
         if (process.env.ADMIN_PASSWORD.length < 12) {
             throw new Error('ADMIN_PASSWORD must be at least 12 characters.');
         }
+        const adminEmail = process.env.ADMIN_EMAIL.trim().toLowerCase();
         const hash = await bcrypt.hash(process.env.ADMIN_PASSWORD, 12);
-        await dbRun(
-            `INSERT INTO users (email, password, name, role, isAdmin, isVerified, isEmailVerified, isPhoneVerified, isAdminApproved)
-             VALUES (?, ?, 'System Admin', 'admin', 1, 1, 1, 1, 1)
-             ON CONFLICT(email) DO UPDATE SET password = excluded.password, isAdmin = 1, isVerified = 1, isEmailVerified = 1, isPhoneVerified = 1, isAdminApproved = 1`,
-            [process.env.ADMIN_EMAIL.trim().toLowerCase(), hash]
-        );
+        const existingAdmin = await usersCol.findOne({ email: adminEmail });
+        if (existingAdmin) {
+            await usersCol.updateOne(
+                { email: adminEmail },
+                { $set: { password: hash, isAdmin: 1, isVerified: 1, isEmailVerified: 1, isPhoneVerified: 1, isAdminApproved: 1 } }
+            );
+        } else {
+            const adminId = await nextSequence('users');
+            await usersCol.insertOne({
+                id: adminId,
+                email: adminEmail,
+                phone: `000000000${adminId}`.slice(-10),
+                password: hash,
+                name: 'System Admin',
+                role: 'admin',
+                isAdmin: 1,
+                isVerified: 1,
+                isEmailVerified: 1,
+                isPhoneVerified: 1,
+                isAdminApproved: 1,
+                isRejected: 0,
+                createdAt: new Date().toISOString()
+            });
+        }
     }
 }
 
@@ -196,53 +277,54 @@ function escapeHtml(value) {
 
 // --- AUTH & REGISTRATION ROUTE ---
 app.post('/api/register', upload.single('idCard'), async (req, res, next) => {
+    let storedIdRef = null;
     try {
         const { name, email, phone, password, role, dob, schoolName, gradeOrYear, parent_name, parent_email, parent_upi_id } = req.body;
         const age = calculateAge(dob);
         if (!name?.trim() || !email?.trim() || !phone || !password || !['buyer', 'developer'].includes(role)) {
-            if (req.file) removeStoredFile(req.file.filename);
             return res.status(400).json({ error: 'Name, email, phone, password, and a valid account type are required.' });
         }
         if (!/^[0-9]{10}$/.test(phone)) {
-            if (req.file) removeStoredFile(req.file.filename);
             return res.status(400).json({ error: 'Enter a valid 10-digit contact/WhatsApp number.' });
         }
         if (password.length < 8) {
-            if (req.file) removeStoredFile(req.file.filename);
             return res.status(400).json({ error: 'Password must be at least 8 characters.' });
         }
         if (age === null || age < 0) {
-            if (req.file) removeStoredFile(req.file.filename);
             return res.status(400).json({ error: 'Enter a valid date of birth.' });
         }
         if (role === 'developer' && age >= 18) {
-            if (req.file) removeStoredFile(req.file.filename);
             return res.status(400).json({ error: 'TechnoDev developers must be under 18 years old. Adults may register as a Buyer.' });
         }
         if (role === 'buyer' && age < 18) {
-            if (req.file) removeStoredFile(req.file.filename);
             return res.status(400).json({ error: 'Buyers must be 18 or older. Under-18 students can register as a Developer.' });
         }
         if (role === 'developer') {
             if (!schoolName?.trim() || !gradeOrYear?.trim()) {
-                if (req.file) removeStoredFile(req.file.filename);
                 return res.status(400).json({ error: 'School name and class/grade are required for student developers.' });
             }
             if (!req.file) {
                 return res.status(400).json({ error: 'Upload your School ID card for admin verification.' });
             }
             if (!parent_name?.trim() || !parent_email?.trim() || !isValidUpi(parent_upi_id)) {
-                if (req.file) removeStoredFile(req.file.filename);
                 return res.status(400).json({ error: 'Parent name, parent email, and a valid parent UPI ID are required.' });
             }
             if (parent_email.trim().toLowerCase() === email.trim().toLowerCase()) {
-                if (req.file) removeStoredFile(req.file.filename);
                 return res.status(400).json({ error: 'Parent email must be different from the student email.' });
             }
         }
         if (!transporter) {
-            if (req.file) removeStoredFile(req.file.filename);
             return res.status(503).json({ error: 'Email verification is unavailable. Please try again later.' });
+        }
+
+        const normalizedEmail = email.trim().toLowerCase();
+        const existing = await usersCol.findOne({ $or: [{ email: normalizedEmail }, { phone }] });
+        if (existing) {
+            return res.status(400).json({ error: 'Email or phone number already exists.' });
+        }
+
+        if (req.file) {
+            storedIdRef = await storeIdCardFile(req.file);
         }
 
         const hash = await bcrypt.hash(password, 12);
@@ -250,40 +332,48 @@ app.post('/api/register', upload.single('idCard'), async (req, res, next) => {
         const isDev = role === 'developer';
         const parentApprovalToken = isDev ? crypto.randomBytes(32).toString('hex') : null;
         const parentApprovalTokenExpiry = isDev ? Date.now() + 7 * 24 * 60 * 60 * 1000 : null;
-        const idCardUrl = req.file ? req.file.filename : null;
         const finalSchool = role === 'buyer' ? (schoolName?.trim() || 'Independent Client') : schoolName.trim();
         const isVerified = role === 'buyer' ? 1 : 0;
+        const userId = await nextSequence('users');
 
-        const result = await dbRun(
-            `INSERT INTO users (name, email, phone, password, role, dob, schoolName, gradeOrYear, idCardUrl, isVerified, isEmailVerified, isPhoneVerified, isAdminApproved, verificationToken, parent_name, parent_email, parent_phone, parent_upi_id, parentApprovalToken, parentApprovalTokenExpiry)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-                name.trim(),
-                email.trim().toLowerCase(),
-                phone,
-                hash,
-                role,
-                dob,
-                finalSchool,
-                gradeOrYear?.trim() || null,
-                idCardUrl,
-                isVerified,
-                role === 'buyer' ? 1 : 0,
-                verificationToken,
-                isDev ? parent_name.trim() : null,
-                isDev ? parent_email.trim().toLowerCase() : null,
-                null,
-                isDev ? parent_upi_id.trim() : null,
-                parentApprovalToken,
-                parentApprovalTokenExpiry
-            ]
-        );
-        const userId = result.lastID;
+        await usersCol.insertOne({
+            id: userId,
+            name: name.trim(),
+            email: normalizedEmail,
+            phone,
+            password: hash,
+            role,
+            dob,
+            schoolName: finalSchool,
+            gradeOrYear: gradeOrYear?.trim() || null,
+            idCardUrl: storedIdRef,
+            upiId: null,
+            walletBalance: 0,
+            isEmailVerified: 0,
+            verificationToken,
+            isPhoneVerified: 1,
+            resetToken: null,
+            resetTokenExpiry: null,
+            isVerified,
+            isReverify: 0,
+            isRejected: 0,
+            isAdmin: 0,
+            isAdminApproved: role === 'buyer' ? 1 : 0,
+            parent_name: isDev ? parent_name.trim() : null,
+            parent_email: isDev ? parent_email.trim().toLowerCase() : null,
+            parent_phone: null,
+            parent_upi_id: isDev ? parent_upi_id.trim() : null,
+            parent_verification_status: 'PENDING',
+            is_parent_verified: 0,
+            parentApprovalToken,
+            parentApprovalTokenExpiry,
+            createdAt: new Date().toISOString()
+        });
 
         try {
             const emailVerificationUrl = `${APP_BASE_URL}/api/verify-email/${verificationToken}`;
             await sendEmail({
-                to: email.trim(),
+                to: normalizedEmail,
                 subject: 'Verify Your TechnoDev Account',
                 html: `<h3>Welcome to TechnoDev!</h3><p>Click <a href="${emailVerificationUrl}">here</a> to verify your email address.</p>`
             });
@@ -296,8 +386,8 @@ app.post('/api/register', upload.single('idCard'), async (req, res, next) => {
                 });
             }
         } catch (error) {
-            await dbRun('DELETE FROM users WHERE id = ?', [userId]);
-            if (idCardUrl) removeStoredFile(idCardUrl);
+            await usersCol.deleteOne({ id: userId });
+            if (storedIdRef) await removeStoredFile(storedIdRef);
             console.error('Registration verification delivery failed:', error);
             return res.status(503).json({ error: 'Could not deliver verification emails. Please try again later.' });
         }
@@ -309,8 +399,8 @@ app.post('/api/register', upload.single('idCard'), async (req, res, next) => {
                 : 'Account created! Check your email to verify your account.'
         });
     } catch (error) {
-        if (req.file) removeStoredFile(req.file.filename);
-        if (error.code === 'SQLITE_CONSTRAINT') return res.status(400).json({ error: 'Email or phone number already exists.' });
+        if (storedIdRef) await removeStoredFile(storedIdRef);
+        if (error.code === 11000) return res.status(400).json({ error: 'Email or phone number already exists.' });
         next(error);
     }
 });
@@ -322,13 +412,27 @@ app.get('/api/parent-approve/:token', (req, res) => {
 
 app.post('/api/parent-approve', async (req, res, next) => {
     try {
-        const result = await dbRun(
-            `UPDATE users SET parent_verification_status = 'APPROVED', is_parent_verified = 1, parentApprovalToken = NULL, parentApprovalTokenExpiry = NULL,
-             isVerified = CASE WHEN isEmailVerified = 1 AND isAdminApproved = 1 THEN 1 ELSE 0 END
-             WHERE parentApprovalToken = ? AND parentApprovalTokenExpiry > ? AND role = 'developer' AND parent_email IS NOT NULL`,
-            [req.body.token, Date.now()]
+        const user = await usersCol.findOne({
+            parentApprovalToken: req.body.token,
+            parentApprovalTokenExpiry: { $gt: Date.now() },
+            role: 'developer',
+            parent_email: { $ne: null }
+        });
+        if (!user) return res.status(400).send('Invalid or expired approval link.');
+
+        const isVerified = user.isEmailVerified === 1 && user.isAdminApproved === 1 ? 1 : 0;
+        await usersCol.updateOne(
+            { id: user.id },
+            {
+                $set: {
+                    parent_verification_status: 'APPROVED',
+                    is_parent_verified: 1,
+                    parentApprovalToken: null,
+                    parentApprovalTokenExpiry: null,
+                    isVerified
+                }
+            }
         );
-        if (!result.changes) return res.status(400).send('Invalid or expired approval link.');
         res.send('<h1>Parent Approval Recorded</h1><p>Thank you. Once the student verifies their email and an admin approves their School ID, they can start bidding on projects.</p>');
     } catch (error) {
         next(error);
@@ -337,13 +441,16 @@ app.post('/api/parent-approve', async (req, res, next) => {
 
 app.get('/api/verify-email/:token', async (req, res, next) => {
     try {
-        const result = await dbRun(
-            `UPDATE users SET isEmailVerified = 1, verificationToken = NULL,
-             isVerified = CASE WHEN role = 'buyer' OR (role = 'developer' AND is_parent_verified = 1 AND isAdminApproved = 1) THEN 1 ELSE isVerified END
-             WHERE verificationToken = ?`,
-            [req.params.token]
+        const user = await usersCol.findOne({ verificationToken: req.params.token });
+        if (!user) return res.status(400).send('Invalid or expired verification link.');
+
+        const isVerified = (user.role === 'buyer' || (user.role === 'developer' && user.is_parent_verified === 1 && user.isAdminApproved === 1))
+            ? 1
+            : user.isVerified;
+        await usersCol.updateOne(
+            { id: user.id },
+            { $set: { isEmailVerified: 1, verificationToken: null, isVerified } }
         );
-        if (!result.changes) return res.status(400).send('Invalid or expired verification link.');
         res.send('<h1>Email Verified</h1><p>Your email is verified. You can now return to TechnoDev and log in.</p>');
     } catch (error) {
         next(error);
@@ -352,7 +459,7 @@ app.get('/api/verify-email/:token', async (req, res, next) => {
 
 app.post('/api/login', async (req, res, next) => {
     try {
-        const user = await dbGet('SELECT * FROM users WHERE email = ?', [req.body.email?.trim().toLowerCase()]);
+        const user = await usersCol.findOne({ email: req.body.email?.trim().toLowerCase() });
         if (!user || !(await bcrypt.compare(req.body.password || '', user.password))) {
             return res.status(400).json({ error: 'Invalid credentials.' });
         }
@@ -369,19 +476,20 @@ app.post('/api/forgot-password', async (req, res, next) => {
             return res.status(503).json({ error: 'Password recovery is temporarily unavailable.' });
         }
         const resetToken = crypto.randomBytes(32).toString('hex');
-        const result = await dbRun(
-            'UPDATE users SET resetToken = ?, resetTokenExpiry = ? WHERE email = ?',
-            [resetToken, Date.now() + 3600000, req.body.email.trim().toLowerCase()]
+        const targetEmail = req.body.email.trim().toLowerCase();
+        const result = await usersCol.updateOne(
+            { email: targetEmail },
+            { $set: { resetToken, resetTokenExpiry: Date.now() + 3600000 } }
         );
-        if (result.changes) {
+        if (result.modifiedCount) {
             try {
                 await sendEmail({
-                    to: req.body.email.trim().toLowerCase(),
+                    to: targetEmail,
                     subject: 'Reset Your Password',
                     html: `<p>A password reset was requested for your TechnoDev account.</p><p><a href="${APP_BASE_URL}/?resetToken=${resetToken}">Reset your password</a>. This link expires in one hour.</p>`
                 });
             } catch (error) {
-                await dbRun('UPDATE users SET resetToken = NULL, resetTokenExpiry = NULL WHERE resetToken = ?', [resetToken]);
+                await usersCol.updateOne({ resetToken }, { $set: { resetToken: null, resetTokenExpiry: null } });
                 throw error;
             }
         }
@@ -398,11 +506,11 @@ app.post('/api/reset-password', async (req, res, next) => {
             return res.status(400).json({ error: 'Use a valid reset link and a password of at least 8 characters.' });
         }
         const hash = await bcrypt.hash(req.body.newPassword, 12);
-        const result = await dbRun(
-            'UPDATE users SET password = ?, resetToken = NULL, resetTokenExpiry = NULL WHERE resetToken = ? AND resetTokenExpiry > ?',
-            [hash, req.body.token, Date.now()]
+        const result = await usersCol.updateOne(
+            { resetToken: req.body.token, resetTokenExpiry: { $gt: Date.now() } },
+            { $set: { password: hash, resetToken: null, resetTokenExpiry: null } }
         );
-        if (!result.changes) return res.status(400).json({ error: 'Invalid or expired reset link.' });
+        if (!result.modifiedCount) return res.status(400).json({ error: 'Invalid or expired reset link.' });
         res.json({ success: true });
     } catch (error) {
         next(error);
@@ -411,61 +519,84 @@ app.post('/api/reset-password', async (req, res, next) => {
 
 // Profile Editing & Data
 app.post('/api/profile/edit', authenticate, upload.single('idCard'), async (req, res, next) => {
+    let newlyUploadedRef = null;
     try {
         const { name, email, phone, dob, schoolName, gradeOrYear } = req.body;
         if (!name?.trim() || !email?.trim() || !/^[0-9]{10}$/.test(phone || '')) {
-            if (req.file) removeStoredFile(req.file.filename);
             return res.status(400).json({ error: 'Enter a name, valid email, and 10-digit contact number.' });
         }
-        const user = await dbGet(
-            'SELECT email, phone, dob, idCardUrl, schoolName, role, isVerified, isEmailVerified, isAdminApproved FROM users WHERE id = ?',
-            [req.user.id]
-        );
-        if (!user) {
-            if (req.file) removeStoredFile(req.file.filename);
-            return res.status(404).json({ error: 'User not found.' });
-        }
-        if ((dob || null) !== user.dob) {
-            if (req.file) removeStoredFile(req.file.filename);
+        const user = await usersCol.findOne({ id: req.user.id });
+        if (!user) return res.status(404).json({ error: 'User not found.' });
+        if ((dob || null) !== (user.dob || null)) {
             return res.status(400).json({ error: 'Date of birth cannot be changed after registration.' });
         }
-        const emailChanged = email.trim().toLowerCase() !== user.email;
+
+        const normalizedEmail = email.trim().toLowerCase();
+        const emailChanged = normalizedEmail !== user.email;
         if (emailChanged && !transporter) {
-            if (req.file) removeStoredFile(req.file.filename);
             return res.status(503).json({ error: 'Email verification is unavailable. Email was not changed.' });
         }
+
+        const duplicate = await usersCol.findOne({
+            id: { $ne: req.user.id },
+            $or: [{ email: normalizedEmail }, { phone }]
+        });
+        if (duplicate) {
+            return res.status(400).json({ error: 'Email or phone number is already in use.' });
+        }
+
+        if (req.file) {
+            newlyUploadedRef = await storeIdCardFile(req.file);
+        }
+
         const verificationToken = emailChanged ? crypto.randomBytes(32).toString('hex') : null;
         const oldIdCard = user.idCardUrl;
-        const idCardUrl = req.file ? req.file.filename : user.idCardUrl;
-        const needsReverify = user.role === 'developer' && (schoolName !== user.schoolName || Boolean(req.file));
+        const idCardUrl = newlyUploadedRef || user.idCardUrl;
+        const needsReverify = user.role === 'developer' && (schoolName !== user.schoolName || Boolean(newlyUploadedRef));
         const isVerified = needsReverify ? 0 : user.isVerified;
         const isAdminApproved = needsReverify ? 0 : user.isAdminApproved;
 
-        await dbRun(
-            `UPDATE users SET name=?, email=?, phone=?, schoolName=?, gradeOrYear=?, idCardUrl=?, isEmailVerified=?, verificationToken=?, isVerified=?, isAdminApproved=?, isReverify=?, isRejected=0 WHERE id=?`,
-            [name.trim(), email.trim().toLowerCase(), phone, schoolName || null, gradeOrYear || null, idCardUrl, emailChanged ? 0 : user.isEmailVerified, verificationToken, isVerified, isAdminApproved, needsReverify ? 1 : 0, req.user.id]
+        await usersCol.updateOne(
+            { id: req.user.id },
+            {
+                $set: {
+                    name: name.trim(),
+                    email: normalizedEmail,
+                    phone,
+                    schoolName: schoolName || null,
+                    gradeOrYear: gradeOrYear || null,
+                    idCardUrl,
+                    isEmailVerified: emailChanged ? 0 : user.isEmailVerified,
+                    verificationToken,
+                    isVerified,
+                    isAdminApproved,
+                    isReverify: needsReverify ? 1 : 0,
+                    isRejected: 0
+                }
+            }
         );
-        if (req.file && oldIdCard && oldIdCard !== idCardUrl) {
-            removeStoredFile(oldIdCard);
+
+        if (newlyUploadedRef && oldIdCard && oldIdCard !== idCardUrl) {
+            await removeStoredFile(oldIdCard);
         }
         if (emailChanged) {
             await sendEmail({
-                to: email.trim().toLowerCase(),
+                to: normalizedEmail,
                 subject: 'Verify Your Updated Email',
                 html: `<p>Verify your updated TechnoDev email address: <a href="${APP_BASE_URL}/api/verify-email/${verificationToken}">Verify email</a>.</p>`
             });
         }
         res.json({ success: true, emailChanged, reverify: needsReverify });
     } catch (error) {
-        if (req.file) removeStoredFile(req.file.filename);
-        if (error.code === 'SQLITE_CONSTRAINT') return res.status(400).json({ error: 'Email or phone number is already in use.' });
+        if (newlyUploadedRef) await removeStoredFile(newlyUploadedRef);
+        if (error.code === 11000) return res.status(400).json({ error: 'Email or phone number is already in use.' });
         next(error);
     }
 });
 
 app.post('/api/profile/password', authenticate, async (req, res, next) => {
     try {
-        const user = await dbGet('SELECT password FROM users WHERE id = ?', [req.user.id]);
+        const user = await usersCol.findOne({ id: req.user.id });
         if (!user || !(await bcrypt.compare(req.body.currentPassword || '', user.password))) {
             return res.status(400).json({ error: 'Incorrect current password.' });
         }
@@ -473,7 +604,7 @@ app.post('/api/profile/password', authenticate, async (req, res, next) => {
             return res.status(400).json({ error: 'New password must be at least 8 characters.' });
         }
         const hash = await bcrypt.hash(req.body.newPassword, 12);
-        await dbRun('UPDATE users SET password = ? WHERE id = ?', [hash, req.user.id]);
+        await usersCol.updateOne({ id: req.user.id }, { $set: { password: hash } });
         res.json({ success: true });
     } catch (error) {
         next(error);
@@ -483,18 +614,21 @@ app.post('/api/profile/password', authenticate, async (req, res, next) => {
 app.post('/api/profile/upi', authenticate, async (req, res, next) => {
     try {
         if (!isValidUpi(req.body.upiId)) return res.status(400).json({ error: 'Enter a valid UPI ID.' });
-        const user = await dbGet('SELECT name, parent_email, dob, role FROM users WHERE id = ?', [req.user.id]);
+        const user = await usersCol.findOne({ id: req.user.id });
         if (!user) return res.status(404).json({ error: 'User not found.' });
         const age = calculateAge(user.dob);
-        await dbRun(
-            'UPDATE users SET upiId = ?, parent_upi_id = CASE WHEN ? < 18 OR role = \'developer\' THEN ? ELSE parent_upi_id END WHERE id = ?',
-            [req.body.upiId.trim(), age ?? 18, req.body.upiId.trim(), req.user.id]
-        );
+        const cleanUpi = req.body.upiId.trim();
+        const updateSet = { upiId: cleanUpi };
+        if ((age !== null && age < 18) || user.role === 'developer') {
+            updateSet.parent_upi_id = cleanUpi;
+        }
+        await usersCol.updateOne({ id: req.user.id }, { $set: updateSet });
+
         if (user.parent_email && transporter) {
             await sendEmail({
                 to: user.parent_email,
                 subject: 'Alert: Parent Payout UPI ID Updated on TechnoDev',
-                html: `<p>The parent payout UPI ID for <b>${escapeHtml(user.name)}'s</b> student account has been updated to <b>${escapeHtml(req.body.upiId.trim())}</b>.</p><p>If you did not authorize this, please contact TechnoDev support immediately.</p>`
+                html: `<p>The parent payout UPI ID for <b>${escapeHtml(user.name)}'s</b> student account has been updated to <b>${escapeHtml(cleanUpi)}</b>.</p><p>If you did not authorize this, please contact TechnoDev support immediately.</p>`
             });
         }
         res.json({ success: true });
@@ -505,20 +639,28 @@ app.post('/api/profile/upi', authenticate, async (req, res, next) => {
 
 app.delete('/api/account', authenticate, async (req, res, next) => {
     try {
-        const user = await dbGet('SELECT idCardUrl FROM users WHERE id = ?', [req.user.id]);
-        const activeJob = await dbGet(
-            `SELECT id FROM jobs WHERE (buyerId = ? OR developerId = ?) AND status IN ('awaiting_payment', 'in_progress', 'in_review')`,
-            [req.user.id, req.user.id]
-        );
+        const user = await usersCol.findOne({ id: req.user.id });
+        const activeJob = await jobsCol.findOne({
+            $or: [{ buyerId: req.user.id }, { developerId: req.user.id }],
+            status: { $in: ['awaiting_payment', 'in_progress', 'in_review'] }
+        });
         if (activeJob) {
             return res.status(400).json({ error: 'Complete or cancel active escrow projects before deleting your account.' });
         }
-        await dbRun(`DELETE FROM bids WHERE developerId = ? AND jobId IN (SELECT id FROM jobs WHERE status = 'open')`, [req.user.id]);
-        await dbRun(`DELETE FROM bids WHERE jobId IN (SELECT id FROM jobs WHERE buyerId = ? AND status = 'open')`, [req.user.id]);
-        await dbRun(`DELETE FROM jobs WHERE buyerId = ? AND status = 'open'`, [req.user.id]);
-        await dbRun('DELETE FROM follows WHERE followerId = ? OR followingId = ?', [req.user.id, req.user.id]);
-        await dbRun('DELETE FROM users WHERE id = ?', [req.user.id]);
-        if (user?.idCardUrl) removeStoredFile(user.idCardUrl);
+
+        const openBuyerJobs = await jobsCol.find({ buyerId: req.user.id, status: 'open' }).project({ id: 1 }).toArray();
+        const openBuyerJobIds = openBuyerJobs.map((j) => j.id);
+        const openAllJobs = await jobsCol.find({ status: 'open' }).project({ id: 1 }).toArray();
+        const openAllJobIds = openAllJobs.map((j) => j.id);
+
+        await bidsCol.deleteMany({ developerId: req.user.id, jobId: { $in: openAllJobIds } });
+        if (openBuyerJobIds.length) {
+            await bidsCol.deleteMany({ jobId: { $in: openBuyerJobIds } });
+        }
+        await jobsCol.deleteMany({ buyerId: req.user.id, status: 'open' });
+        await followsCol.deleteMany({ $or: [{ followerId: req.user.id }, { followingId: req.user.id }] });
+        await usersCol.deleteOne({ id: req.user.id });
+        if (user?.idCardUrl) await removeStoredFile(user.idCardUrl);
         res.json({ success: true });
     } catch (error) {
         next(error);
@@ -527,26 +669,31 @@ app.delete('/api/account', authenticate, async (req, res, next) => {
 
 app.get('/api/me', authenticate, async (req, res, next) => {
     try {
-        const user = await dbGet(
-            'SELECT id, name, email, phone, role, dob, schoolName, gradeOrYear, isVerified, isAdmin, upiId, parent_upi_id, isRejected, is_parent_verified, isAdminApproved FROM users WHERE id = ?',
-            [req.user.id]
+        const user = await usersCol.findOne(
+            { id: req.user.id },
+            { projection: { _id: 0, password: 0, verificationToken: 0, resetToken: 0, parentApprovalToken: 0 } }
         );
         if (!user) return res.status(404).json({ error: 'User not found.' });
-        const earnings = await dbGet(
-            `SELECT COALESCE(SUM(budget - CAST(budget * 0.1 AS INTEGER)), 0) as totalEarned,
-                    COALESCE(SUM(CASE WHEN payoutRequested < 2 THEN budget - CAST(budget * 0.1 AS INTEGER) ELSE 0 END), 0) as pendingPayoutTotal,
-                    COALESCE(SUM(CASE WHEN payoutRequested = 2 THEN budget - CAST(budget * 0.1 AS INTEGER) ELSE 0 END), 0) as paidOutTotal
-             FROM jobs WHERE developerId = ? AND status = 'completed'`,
-            [req.user.id]
-        );
+
+        const completedJobs = await jobsCol.find({ developerId: req.user.id, status: 'completed' }).toArray();
+        let totalEarned = 0;
+        let pendingPayoutTotal = 0;
+        let paidOutTotal = 0;
+        for (const j of completedJobs) {
+            const net = j.budget - Math.floor(j.budget * 0.1);
+            totalEarned += net;
+            if ((j.payoutRequested || 0) < 2) pendingPayoutTotal += net;
+            if (j.payoutRequested === 2) paidOutTotal += net;
+        }
+
         user.age = calculateAge(user.dob);
         user.upiId = user.upiId || user.parent_upi_id;
         res.json({
             ...user,
             escrowUpiId: process.env.ESCROW_UPI_ID || null,
-            totalEarned: earnings?.totalEarned || 0,
-            pendingPayoutTotal: earnings?.pendingPayoutTotal || 0,
-            paidOutTotal: earnings?.paidOutTotal || 0
+            totalEarned,
+            pendingPayoutTotal,
+            paidOutTotal
         });
     } catch (error) {
         next(error);
@@ -556,14 +703,11 @@ app.get('/api/me', authenticate, async (req, res, next) => {
 app.get('/api/my-transactions', authenticate, async (req, res, next) => {
     try {
         if (req.user.role === 'developer') {
-            const rows = await dbAll(
-                `SELECT jobs.id, jobs.title, jobs.budget, jobs.status, jobs.fundingVerified, jobs.payoutRequested, jobs.paidOutUtr, jobs.paidOutAt, jobs.fundedAt, jobs.createdAt,
-                        COALESCE(buyer.name, 'Deleted User') as counterpartyName
-                 FROM jobs LEFT JOIN users as buyer ON jobs.buyerId = buyer.id
-                 WHERE jobs.developerId = ? AND jobs.status != 'open'
-                 ORDER BY jobs.createdAt DESC`,
-                [req.user.id]
-            );
+            const rows = await jobsCol.find({ developerId: req.user.id, status: { $ne: 'open' } }).sort({ createdAt: -1 }).toArray();
+            const buyerIds = [...new Set(rows.map((r) => r.buyerId).filter(Boolean))];
+            const buyers = await usersCol.find({ id: { $in: buyerIds } }).toArray();
+            const buyerMap = new Map(buyers.map((u) => [u.id, u.name]));
+
             return res.json(rows.map((r) => {
                 const netAmount = r.budget - Math.floor(r.budget * 0.1);
                 let payoutStatus = 'In Escrow / Work Active';
@@ -578,7 +722,7 @@ app.get('/api/my-transactions', authenticate, async (req, res, next) => {
                     fundedAt: r.fundedAt || null,
                     paidOutAt: r.paidOutAt || null,
                     title: r.title,
-                    counterparty: r.counterpartyName,
+                    counterparty: buyerMap.get(r.buyerId) || 'Deleted User',
                     grossAmount: r.budget,
                     netAmount,
                     utr: r.paidOutUtr || '—',
@@ -586,14 +730,11 @@ app.get('/api/my-transactions', authenticate, async (req, res, next) => {
                 };
             }));
         } else {
-            const rows = await dbAll(
-                `SELECT jobs.id, jobs.title, jobs.budget, jobs.status, jobs.fundedUtr, jobs.fundedAt, jobs.paidOutAt, jobs.fundingVerified, jobs.createdAt,
-                        COALESCE(dev.name, 'Unassigned') as counterpartyName
-                 FROM jobs LEFT JOIN users as dev ON jobs.developerId = dev.id
-                 WHERE jobs.buyerId = ? AND jobs.status != 'open'
-                 ORDER BY jobs.createdAt DESC`,
-                [req.user.id]
-            );
+            const rows = await jobsCol.find({ buyerId: req.user.id, status: { $ne: 'open' } }).sort({ createdAt: -1 }).toArray();
+            const devIds = [...new Set(rows.map((r) => r.developerId).filter(Boolean))];
+            const devs = await usersCol.find({ id: { $in: devIds } }).toArray();
+            const devMap = new Map(devs.map((u) => [u.id, u.name]));
+
             return res.json(rows.map((r) => {
                 let fundStatus = 'Awaiting UTR Submission';
                 if (r.fundingVerified) fundStatus = `Escrow Verified (${r.status.replace('_', ' ')})`;
@@ -604,7 +745,7 @@ app.get('/api/my-transactions', authenticate, async (req, res, next) => {
                     fundedAt: r.fundedAt || null,
                     paidOutAt: r.paidOutAt || null,
                     title: r.title,
-                    counterparty: r.counterpartyName,
+                    counterparty: devMap.get(r.developerId) || 'Unassigned',
                     grossAmount: r.budget,
                     netAmount: r.budget,
                     utr: r.fundedUtr || '—',
@@ -617,53 +758,94 @@ app.get('/api/my-transactions', authenticate, async (req, res, next) => {
     }
 });
 
-app.get('/api/profile/:id', authenticate, (req, res) => {
-    db.get('SELECT id, name, schoolName, gradeOrYear, role FROM users WHERE id = ?', [req.params.id], (err, user) => {
+app.get('/api/profile/:id', authenticate, async (req, res, next) => {
+    try {
+        const targetId = parseIntId(req.params.id);
+        if (!targetId) return res.status(404).json({ error: 'User not found' });
+        const user = await usersCol.findOne(
+            { id: targetId },
+            { projection: { _id: 0, id: 1, name: 1, schoolName: 1, gradeOrYear: 1, role: 1 } }
+        );
         if (!user) return res.status(404).json({ error: 'User not found' });
-        db.all('SELECT title, reviewScore, reviewText FROM jobs WHERE developerId = ? AND status = "completed"', [req.params.id], (err, reviews) => {
-            const avgRating = reviews.length > 0 ? (reviews.reduce((acc, r) => acc + r.reviewScore, 0) / reviews.length).toFixed(1) : 0;
-            db.get('SELECT COUNT(*) as followers FROM follows WHERE followingId = ?', [req.params.id], (err, f1) => {
-                db.get('SELECT COUNT(*) as following FROM follows WHERE followerId = ?', [req.params.id], (err, f2) => {
-                    db.get('SELECT 1 FROM follows WHERE followerId = ? AND followingId = ?', [req.user.id, req.params.id], (err, isF) => {
-                        res.json({ ...user, reviews, avgRating, followers: f1?.followers || 0, following: f2?.following || 0, isFollowing: !!isF });
-                    });
-                });
-            });
-        });
-    });
+
+        const [reviews, followers, following, isF] = await Promise.all([
+            jobsCol.find({ developerId: targetId, status: 'completed' }).project({ _id: 0, title: 1, reviewScore: 1, reviewText: 1 }).toArray(),
+            followsCol.countDocuments({ followingId: targetId }),
+            followsCol.countDocuments({ followerId: targetId }),
+            followsCol.findOne({ followerId: req.user.id, followingId: targetId })
+        ]);
+        const avgRating = reviews.length > 0 ? (reviews.reduce((acc, r) => acc + (r.reviewScore || 0), 0) / reviews.length).toFixed(1) : 0;
+        res.json({ ...user, reviews, avgRating, followers, following, isFollowing: Boolean(isF) });
+    } catch (error) {
+        next(error);
+    }
 });
 
-app.post('/api/follow/:id', authenticate, (req, res) => {
-    if (req.user.id == req.params.id) return res.json({ success: false });
-    db.get('SELECT 1 FROM follows WHERE followerId = ? AND followingId = ?', [req.user.id, req.params.id], (err, row) => {
-        if (row) db.run('DELETE FROM follows WHERE followerId = ? AND followingId = ?', [req.user.id, req.params.id], () => res.json({ action: 'unfollowed' }));
-        else db.run('INSERT INTO follows (followerId, followingId) VALUES (?, ?)', [req.user.id, req.params.id], () => res.json({ action: 'followed' }));
-    });
+app.post('/api/follow/:id', authenticate, async (req, res, next) => {
+    try {
+        const targetId = parseIntId(req.params.id);
+        if (!targetId || req.user.id === targetId) return res.json({ success: false });
+        const existing = await followsCol.findOne({ followerId: req.user.id, followingId: targetId });
+        if (existing) {
+            await followsCol.deleteOne({ followerId: req.user.id, followingId: targetId });
+            return res.json({ action: 'unfollowed' });
+        }
+        await followsCol.insertOne({ followerId: req.user.id, followingId: targetId });
+        res.json({ action: 'followed' });
+    } catch (error) {
+        next(error);
+    }
 });
 
 // --- STATISTICS & COMMUNITY ---
-app.get('/api/stats', authenticate, (req, res) => {
-    if (req.user.role === 'developer') {
-        db.get("SELECT COALESCE(SUM(budget - CAST(budget * 0.1 AS INTEGER)), 0) as earnings FROM jobs WHERE developerId = ? AND status = 'completed'", [req.user.id], (err, row1) => {
-            db.get("SELECT COUNT(*) as ongoing FROM jobs WHERE developerId = ? AND status IN ('in_progress', 'in_review')", [req.user.id], (err, row2) => {
-                db.get("SELECT COUNT(*) as proposals FROM bids WHERE developerId = ?", [req.user.id], (err, row3) => {
-                    res.json({ earnings: row1?.earnings || 0, ongoing: row2?.ongoing || 0, proposals: row3?.proposals || 0 });
-                });
-            });
-        });
-    } else {
-        db.get("SELECT COUNT(*) as posted FROM jobs WHERE buyerId = ?", [req.user.id], (err, row1) => {
-            db.get("SELECT COALESCE(SUM(budget), 0) as moneyGiven FROM jobs WHERE buyerId = ? AND status = 'completed'", [req.user.id], (err, row2) => {
-                res.json({ posted: row1?.posted || 0, moneyGiven: row2?.moneyGiven || 0 });
-            });
-        });
+app.get('/api/stats', authenticate, async (req, res, next) => {
+    try {
+        if (req.user.role === 'developer') {
+            const [completed, ongoing, proposals] = await Promise.all([
+                jobsCol.find({ developerId: req.user.id, status: 'completed' }).toArray(),
+                jobsCol.countDocuments({ developerId: req.user.id, status: { $in: ['in_progress', 'in_review'] } }),
+                bidsCol.countDocuments({ developerId: req.user.id })
+            ]);
+            const earnings = completed.reduce((sum, j) => sum + (j.budget - Math.floor(j.budget * 0.1)), 0);
+            return res.json({ earnings, ongoing, proposals });
+        } else {
+            const [posted, completed] = await Promise.all([
+                jobsCol.countDocuments({ buyerId: req.user.id }),
+                jobsCol.find({ buyerId: req.user.id, status: 'completed' }).toArray()
+            ]);
+            const moneyGiven = completed.reduce((sum, j) => sum + (j.budget || 0), 0);
+            return res.json({ posted, moneyGiven });
+        }
+    } catch (error) {
+        next(error);
     }
 });
-app.get('/api/my-proposals', authenticate, (req, res) => {
-    db.all(`SELECT bids.*, jobs.title as jobTitle, jobs.status as jobStatus FROM bids JOIN jobs ON bids.jobId = jobs.id WHERE bids.developerId = ? ORDER BY bids.createdAt DESC`, [req.user.id], (err, rows) => res.json(rows || []));
+
+app.get('/api/my-proposals', authenticate, async (req, res, next) => {
+    try {
+        const bids = await bidsCol.find({ developerId: req.user.id }).sort({ createdAt: -1 }).toArray();
+        const jobIds = [...new Set(bids.map((b) => b.jobId))];
+        const jobs = await jobsCol.find({ id: { $in: jobIds } }).toArray();
+        const jobMap = new Map(jobs.map((j) => [j.id, j]));
+        res.json(bids.map((b) => {
+            const job = jobMap.get(b.jobId);
+            return { ...b, jobTitle: job?.title || 'Deleted Project', jobStatus: job?.status || 'closed' };
+        }));
+    } catch (error) {
+        next(error);
+    }
 });
-app.get('/api/users-list', authenticate, (req, res) => {
-    db.all("SELECT id, name, role, schoolName FROM users WHERE role != 'admin' AND isVerified = 1 AND id != ?", [req.user.id], (err, rows) => res.json(rows || []));
+
+app.get('/api/users-list', authenticate, async (req, res, next) => {
+    try {
+        const users = await usersCol.find(
+            { role: { $ne: 'admin' }, isVerified: 1, id: { $ne: req.user.id } },
+            { projection: { _id: 0, id: 1, name: 1, role: 1, schoolName: 1 } }
+        ).toArray();
+        res.json(users);
+    } catch (error) {
+        next(error);
+    }
 });
 
 // --- CORE JOB LOGIC ---
@@ -676,7 +858,26 @@ app.post('/api/jobs', authenticate, async (req, res, next) => {
         if (!title || title.length > 120 || !description || description.length > 5000 || !Number.isSafeInteger(budget) || budget <= 0) {
             return res.status(400).json({ error: 'Enter a title, description, and positive whole-number budget.' });
         }
-        await dbRun('INSERT INTO jobs (buyerId, title, description, budget) VALUES (?, ?, ?, ?)', [req.user.id, title, description, budget]);
+        const jobId = await nextSequence('jobs');
+        await jobsCol.insertOne({
+            id: jobId,
+            buyerId: req.user.id,
+            developerId: null,
+            title,
+            description,
+            budget,
+            status: 'open',
+            deliverableUrl: null,
+            reviewScore: null,
+            reviewText: null,
+            fundedUtr: null,
+            fundedAt: null,
+            fundingVerified: 0,
+            paidOutUtr: null,
+            paidOutAt: null,
+            payoutRequested: 0,
+            createdAt: new Date().toISOString()
+        });
         res.json({ success: true });
     } catch (error) {
         next(error);
@@ -685,57 +886,93 @@ app.post('/api/jobs', authenticate, async (req, res, next) => {
 
 app.delete('/api/jobs/:id', authenticate, async (req, res, next) => {
     try {
-        const result = await dbRun(`DELETE FROM jobs WHERE id = ? AND buyerId = ? AND status = 'open'`, [req.params.id, req.user.id]);
-        if (result.changes === 0) return res.status(400).json({ error: 'Cannot delete this project.' });
-        await dbRun('DELETE FROM bids WHERE jobId = ?', [req.params.id]);
+        const jobId = parseIntId(req.params.id);
+        if (!jobId) return res.status(400).json({ error: 'Cannot delete this project.' });
+        const result = await jobsCol.deleteOne({ id: jobId, buyerId: req.user.id, status: 'open' });
+        if (!result.deletedCount) return res.status(400).json({ error: 'Cannot delete this project.' });
+        await bidsCol.deleteMany({ jobId });
         res.json({ success: true });
     } catch (error) {
         next(error);
     }
 });
 
-app.get('/api/my-jobs', authenticate, (req, res) => {
-    if (req.user.role === 'buyer') {
-        db.all(`SELECT jobs.*, COUNT(bids.id) as bidCount FROM jobs LEFT JOIN bids ON jobs.id = bids.jobId WHERE jobs.buyerId = ? GROUP BY jobs.id ORDER BY jobs.createdAt DESC`, [req.user.id], (err, rows) => res.json(rows || []));
-    } else {
-        db.all(`SELECT jobs.*, COALESCE(users.name, 'Deleted User') as buyerName FROM jobs LEFT JOIN users ON jobs.buyerId = users.id WHERE jobs.developerId = ? ORDER BY jobs.createdAt DESC`, [req.user.id], (err, rows) => res.json(rows || []));
+app.get('/api/my-jobs', authenticate, async (req, res, next) => {
+    try {
+        if (req.user.role === 'buyer') {
+            const jobs = await jobsCol.find({ buyerId: req.user.id }).sort({ createdAt: -1 }).toArray();
+            const jobIds = jobs.map((j) => j.id);
+            const bidCounts = await bidsCol.aggregate([
+                { $match: { jobId: { $in: jobIds } } },
+                { $group: { _id: '$jobId', count: { $sum: 1 } } }
+            ]).toArray();
+            const countMap = new Map(bidCounts.map((c) => [c._id, c.count]));
+            return res.json(jobs.map((j) => ({ ...j, bidCount: countMap.get(j.id) || 0 })));
+        } else {
+            const jobs = await jobsCol.find({ developerId: req.user.id }).sort({ createdAt: -1 }).toArray();
+            const buyerIds = [...new Set(jobs.map((j) => j.buyerId).filter(Boolean))];
+            const buyers = await usersCol.find({ id: { $in: buyerIds } }).toArray();
+            const buyerMap = new Map(buyers.map((u) => [u.id, u.name]));
+            return res.json(jobs.map((j) => ({ ...j, buyerName: buyerMap.get(j.buyerId) || 'Deleted User' })));
+        }
+    } catch (error) {
+        next(error);
     }
 });
 
-app.get('/api/jobs', authenticate, (req, res) => {
-    db.all(`SELECT jobs.*, users.name as buyerName, users.schoolName as buyerSchool FROM jobs JOIN users ON jobs.buyerId = users.id WHERE status = 'open' ORDER BY createdAt DESC`, (err, rows) => res.json(rows || []));
+app.get('/api/jobs', authenticate, async (req, res, next) => {
+    try {
+        const jobs = await jobsCol.find({ status: 'open' }).sort({ createdAt: -1 }).toArray();
+        const buyerIds = [...new Set(jobs.map((j) => j.buyerId).filter(Boolean))];
+        const buyers = await usersCol.find({ id: { $in: buyerIds } }).toArray();
+        const buyerMap = new Map(buyers.map((u) => [u.id, u]));
+        res.json(jobs.map((j) => {
+            const buyer = buyerMap.get(j.buyerId);
+            return { ...j, buyerName: buyer?.name || 'Client', buyerSchool: buyer?.schoolName || 'Independent Client' };
+        }));
+    } catch (error) {
+        next(error);
+    }
 });
 
 app.post('/api/bids', authenticate, async (req, res, next) => {
     try {
         if (req.user.role !== 'developer') return res.status(403).json({ error: 'Only developers can place bids.' });
         const amount = Number(req.body.amount);
+        const jobId = parseIntId(req.body.jobId);
         const message = req.body.message?.trim();
-        if (!Number.isSafeInteger(amount) || amount <= 0 || !message || message.length > 2000) {
+        if (!jobId || !Number.isSafeInteger(amount) || amount <= 0 || !message || message.length > 2000) {
             return res.status(400).json({ error: 'Enter a positive whole-number bid and a message.' });
         }
-        const developer = await dbGet(
-            'SELECT isVerified, dob, upiId, parent_upi_id FROM users WHERE id = ? AND role = ?',
-            [req.user.id, 'developer']
-        );
+        const developer = await usersCol.findOne({ id: req.user.id, role: 'developer' });
         const age = calculateAge(developer?.dob);
         if (age === null || age >= 18) return res.status(403).json({ error: 'Only verified under-18 student developers may place bids.' });
         if (!developer?.isVerified) return res.status(403).json({ error: 'Parent approval and admin School ID verification are required to bid.' });
         if (!developer.upiId && !developer.parent_upi_id) return res.status(400).json({ error: 'Add a parent payout UPI ID before bidding.' });
-        const job = await dbGet('SELECT buyerId, budget, status FROM jobs WHERE id = ?', [req.body.jobId]);
+
+        const job = await jobsCol.findOne({ id: jobId });
         if (!job || job.status !== 'open' || job.buyerId === req.user.id) {
             return res.status(400).json({ error: 'This project is not accepting bids.' });
         }
         if (amount > job.budget) return res.status(400).json({ error: 'Bid cannot exceed the project budget.' });
 
-        const existingBid = await dbGet('SELECT id FROM bids WHERE jobId = ? AND developerId = ?', [req.body.jobId, req.user.id]);
+        const existingBid = await bidsCol.findOne({ jobId, developerId: req.user.id });
         if (existingBid) {
             return res.status(400).json({ error: 'You have already submitted a bid for this project.' });
         }
 
-        await dbRun('INSERT INTO bids (jobId, developerId, amount, message) VALUES (?, ?, ?, ?)', [req.body.jobId, req.user.id, amount, message]);
+        const bidId = await nextSequence('bids');
+        await bidsCol.insertOne({
+            id: bidId,
+            jobId,
+            developerId: req.user.id,
+            amount,
+            message,
+            createdAt: new Date().toISOString()
+        });
         res.json({ success: true });
     } catch (error) {
+        if (error.code === 11000) return res.status(400).json({ error: 'You have already submitted a bid for this project.' });
         next(error);
     }
 });
@@ -743,11 +980,14 @@ app.post('/api/bids', authenticate, async (req, res, next) => {
 app.delete('/api/bids/:id', authenticate, async (req, res, next) => {
     try {
         if (req.user.role !== 'developer') return res.status(403).json({ error: 'Only developers can withdraw bids.' });
-        const result = await dbRun(
-            `DELETE FROM bids WHERE id = ? AND developerId = ? AND jobId IN (SELECT id FROM jobs WHERE status = 'open')`,
-            [req.params.id, req.user.id]
-        );
-        if (!result.changes) return res.status(400).json({ error: 'Bid cannot be withdrawn.' });
+        const bidId = parseIntId(req.params.id);
+        if (!bidId) return res.status(400).json({ error: 'Bid cannot be withdrawn.' });
+        const bid = await bidsCol.findOne({ id: bidId, developerId: req.user.id });
+        if (!bid) return res.status(400).json({ error: 'Bid cannot be withdrawn.' });
+        const job = await jobsCol.findOne({ id: bid.jobId, status: 'open' });
+        if (!job) return res.status(400).json({ error: 'Bid cannot be withdrawn.' });
+
+        await bidsCol.deleteOne({ id: bidId });
         res.json({ success: true });
     } catch (error) {
         next(error);
@@ -756,13 +996,19 @@ app.delete('/api/bids/:id', authenticate, async (req, res, next) => {
 
 app.get('/api/jobs/:id/bids', authenticate, async (req, res, next) => {
     try {
-        const job = await dbGet('SELECT buyerId FROM jobs WHERE id = ?', [req.params.id]);
-        if (!job || job.buyerId !== req.user.id || req.user.role !== 'buyer') return res.status(403).json({ error: 'Only the project buyer can view bids.' });
-        const rows = await dbAll(
-            `SELECT bids.*, users.name as devName, users.schoolName as devSchool FROM bids JOIN users ON bids.developerId = users.id WHERE jobId = ? ORDER BY bids.createdAt ASC`,
-            [req.params.id]
-        );
-        res.json(rows);
+        const jobId = parseIntId(req.params.id);
+        const job = jobId ? await jobsCol.findOne({ id: jobId }) : null;
+        if (!job || job.buyerId !== req.user.id || req.user.role !== 'buyer') {
+            return res.status(403).json({ error: 'Only the project buyer can view bids.' });
+        }
+        const bids = await bidsCol.find({ jobId }).sort({ createdAt: 1 }).toArray();
+        const devIds = [...new Set(bids.map((b) => b.developerId))];
+        const devs = await usersCol.find({ id: { $in: devIds } }).toArray();
+        const devMap = new Map(devs.map((u) => [u.id, u]));
+        res.json(bids.map((b) => {
+            const dev = devMap.get(b.developerId);
+            return { ...b, devName: dev?.name || 'Student Developer', devSchool: dev?.schoolName || '' };
+        }));
     } catch (error) {
         next(error);
     }
@@ -771,20 +1017,15 @@ app.get('/api/jobs/:id/bids', authenticate, async (req, res, next) => {
 app.post('/api/bids/:id/accept', authenticate, async (req, res, next) => {
     try {
         if (req.user.role !== 'buyer') return res.status(403).json({ error: 'Only buyers can accept bids.' });
-        const bid = await dbGet(
-            `SELECT bids.jobId, bids.developerId, bids.amount, jobs.buyerId, jobs.status
-             FROM bids JOIN jobs ON jobs.id = bids.jobId WHERE bids.id = ?`,
-            [req.params.id]
+        const bidId = parseIntId(req.params.id);
+        const bid = bidId ? await bidsCol.findOne({ id: bidId }) : null;
+        if (!bid) return res.status(400).json({ error: 'This bid is no longer available.' });
+
+        const result = await jobsCol.updateOne(
+            { id: bid.jobId, buyerId: req.user.id, status: 'open' },
+            { $set: { status: 'awaiting_payment', developerId: bid.developerId, budget: bid.amount } }
         );
-        if (!bid || bid.buyerId !== req.user.id || bid.status !== 'open') {
-            return res.status(400).json({ error: 'This bid is no longer available.' });
-        }
-        const result = await dbRun(
-            `UPDATE jobs SET status = 'awaiting_payment', developerId = ?, budget = ?
-             WHERE id = ? AND buyerId = ? AND status = 'open'`,
-            [bid.developerId, bid.amount, bid.jobId, req.user.id]
-        );
-        if (!result.changes) return res.status(409).json({ error: 'The project has already been awarded.' });
+        if (!result.modifiedCount) return res.status(409).json({ error: 'The project has already been awarded.' });
         res.json({ success: true });
     } catch (error) {
         next(error);
@@ -794,15 +1035,16 @@ app.post('/api/bids/:id/accept', authenticate, async (req, res, next) => {
 // Buyer funds specific project via UTR (with timestamp audit)
 app.post('/api/jobs/:id/fund-utr', authenticate, async (req, res, next) => {
     try {
-        if (req.user.role !== 'buyer' || !/^[0-9]{12}$/.test(req.body.utr || '')) {
+        const jobId = parseIntId(req.params.id);
+        if (!jobId || req.user.role !== 'buyer' || !/^[0-9]{12}$/.test(req.body.utr || '')) {
             return res.status(400).json({ error: 'Enter a valid 12-digit UTR.' });
         }
         const fundedAt = new Date().toISOString();
-        const result = await dbRun(
-            `UPDATE jobs SET fundedUtr = ?, fundedAt = ? WHERE id = ? AND buyerId = ? AND status = 'awaiting_payment' AND fundedUtr IS NULL`,
-            [req.body.utr, fundedAt, req.params.id, req.user.id]
+        const result = await jobsCol.updateOne(
+            { id: jobId, buyerId: req.user.id, status: 'awaiting_payment', fundedUtr: null },
+            { $set: { fundedUtr: req.body.utr, fundedAt } }
         );
-        if (!result.changes) return res.status(400).json({ error: 'This project is not awaiting a funding confirmation.' });
+        if (!result.modifiedCount) return res.status(400).json({ error: 'This project is not awaiting a funding confirmation.' });
         res.json({ success: true, message: 'UTR submitted for admin verification.', fundedAt });
     } catch (error) {
         next(error);
@@ -810,30 +1052,53 @@ app.post('/api/jobs/:id/fund-utr', authenticate, async (req, res, next) => {
 });
 
 // --- WORKSPACE & COMPLETION ---
-app.get('/api/jobs/:id/workspace', authenticate, (req, res) => {
-    db.get(`SELECT * FROM jobs WHERE id = ? AND (buyerId = ? OR developerId = ?)`, [req.params.id, req.user.id, req.user.id], (err, job) => {
+app.get('/api/jobs/:id/workspace', authenticate, async (req, res, next) => {
+    try {
+        const jobId = parseIntId(req.params.id);
+        const job = jobId
+            ? await jobsCol.findOne({ id: jobId, $or: [{ buyerId: req.user.id }, { developerId: req.user.id }] })
+            : null;
         if (!job) return res.status(404).json({ error: 'Workspace not found or access denied.' });
         job.paymentRef = `TD-JOB-${job.id}`;
-        db.all(`SELECT messages.*, COALESCE(users.name, 'Deleted User') as senderName FROM messages LEFT JOIN users ON messages.senderId = users.id WHERE jobId = ? ORDER BY messages.createdAt ASC`, [job.id], (err, messages) => res.json({ job, messages }));
-    });
+
+        const msgs = await messagesCol.find({ jobId: job.id }).sort({ createdAt: 1 }).toArray();
+        const senderIds = [...new Set(msgs.map((m) => m.senderId))];
+        const senders = await usersCol.find({ id: { $in: senderIds } }).toArray();
+        const senderMap = new Map(senders.map((u) => [u.id, u.name]));
+        const messages = msgs.map((m) => ({ ...m, senderName: senderMap.get(m.senderId) || 'Deleted User' }));
+        res.json({ job, messages });
+    } catch (error) {
+        next(error);
+    }
 });
+
 app.post('/api/jobs/:id/messages', authenticate, async (req, res, next) => {
     try {
+        const jobId = parseIntId(req.params.id);
         const text = req.body.text?.trim();
         if (!text || text.length > 2000) return res.status(400).json({ error: 'Message must contain 1–2,000 characters.' });
-        const result = await dbRun(
-            `INSERT INTO messages (jobId, senderId, text)
-             SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM jobs WHERE id = ? AND (buyerId = ? OR developerId = ?))`,
-            [req.params.id, req.user.id, text, req.params.id, req.user.id, req.user.id]
-        );
-        if (!result.changes) return res.status(404).json({ error: 'Workspace not found or access denied.' });
+        const job = jobId
+            ? await jobsCol.findOne({ id: jobId, $or: [{ buyerId: req.user.id }, { developerId: req.user.id }] })
+            : null;
+        if (!job) return res.status(404).json({ error: 'Workspace not found or access denied.' });
+
+        const msgId = await nextSequence('messages');
+        await messagesCol.insertOne({
+            id: msgId,
+            jobId,
+            senderId: req.user.id,
+            text,
+            createdAt: new Date().toISOString()
+        });
         res.json({ success: true });
     } catch (error) {
         next(error);
     }
 });
+
 app.post('/api/jobs/:id/submit', authenticate, async (req, res, next) => {
     try {
+        const jobId = parseIntId(req.params.id);
         let deliverable;
         try {
             deliverable = new URL(req.body.url);
@@ -841,11 +1106,11 @@ app.post('/api/jobs/:id/submit', authenticate, async (req, res, next) => {
             return res.status(400).json({ error: 'Enter a valid HTTPS delivery URL.' });
         }
         if (deliverable.protocol !== 'https:') return res.status(400).json({ error: 'Delivery URLs must use HTTPS.' });
-        const result = await dbRun(
-            `UPDATE jobs SET status = 'in_review', deliverableUrl = ? WHERE id = ? AND developerId = ? AND status = 'in_progress'`,
-            [deliverable.href, req.params.id, req.user.id]
+        const result = await jobsCol.updateOne(
+            { id: jobId, developerId: req.user.id, status: 'in_progress' },
+            { $set: { status: 'in_review', deliverableUrl: deliverable.href } }
         );
-        if (!result.changes) return res.status(400).json({ error: 'This project is not ready for delivery.' });
+        if (!result.modifiedCount) return res.status(400).json({ error: 'This project is not ready for delivery.' });
         res.json({ success: true });
     } catch (error) {
         next(error);
@@ -855,17 +1120,17 @@ app.post('/api/jobs/:id/submit', authenticate, async (req, res, next) => {
 // Job Completed - Project-Based Accounting
 app.post('/api/jobs/:id/complete', authenticate, async (req, res, next) => {
     try {
+        const jobId = parseIntId(req.params.id);
         const score = Number(req.body.score);
         const review = req.body.review?.trim();
         if (req.user.role !== 'buyer' || !Number.isInteger(score) || score < 1 || score > 5 || !review || review.length > 2000) {
             return res.status(400).json({ error: 'Select a 1–5 star rating and enter a review.' });
         }
-        const result = await dbRun(
-            `UPDATE jobs SET status = 'completed', reviewScore = ?, reviewText = ?
-             WHERE id = ? AND buyerId = ? AND status = 'in_review' AND fundingVerified = 1`,
-            [score, review, req.params.id, req.user.id]
+        const result = await jobsCol.updateOne(
+            { id: jobId, buyerId: req.user.id, status: 'in_review', fundingVerified: 1 },
+            { $set: { status: 'completed', reviewScore: score, reviewText: review } }
         );
-        if (!result.changes) return res.status(400).json({ error: 'Only a funded project under review can be completed.' });
+        if (!result.modifiedCount) return res.status(400).json({ error: 'Only a funded project under review can be completed.' });
         res.json({ success: true });
     } catch (error) {
         next(error);
@@ -875,12 +1140,13 @@ app.post('/api/jobs/:id/complete', authenticate, async (req, res, next) => {
 // Developer specific project payout request
 app.post('/api/jobs/:id/request-payout', authenticate, async (req, res, next) => {
     try {
+        const jobId = parseIntId(req.params.id);
         if (req.user.role !== 'developer') return res.status(403).json({ error: 'Only developers can request payouts.' });
-        const result = await dbRun(
-            `UPDATE jobs SET payoutRequested = 1 WHERE id = ? AND developerId = ? AND status = 'completed' AND fundingVerified = 1 AND payoutRequested = 0`,
-            [req.params.id, req.user.id]
+        const result = await jobsCol.updateOne(
+            { id: jobId, developerId: req.user.id, status: 'completed', fundingVerified: 1, payoutRequested: 0 },
+            { $set: { payoutRequested: 1 } }
         );
-        if (!result.changes) return res.status(400).json({ error: 'Payout is unavailable or has already been requested.' });
+        if (!result.modifiedCount) return res.status(400).json({ error: 'Payout is unavailable or has already been requested.' });
         res.json({ success: true });
     } catch (error) {
         next(error);
@@ -888,10 +1154,22 @@ app.post('/api/jobs/:id/request-payout', authenticate, async (req, res, next) =>
 });
 
 // --- ADMIN, REPORTS & FEEDBACKS ---
-app.post('/api/feedbacks', authenticate, (req, res) => {
-    const message = req.body.message?.trim();
-    if (!message || message.length > 2000) return res.status(400).json({ error: 'Enter feedback between 1 and 2,000 characters.' });
-    db.run('INSERT INTO feedbacks (userId, type, message) VALUES (?, ?, ?)', [req.user.id, req.body.type, message], () => res.json({ success: true }));
+app.post('/api/feedbacks', authenticate, async (req, res, next) => {
+    try {
+        const message = req.body.message?.trim();
+        if (!message || message.length > 2000) return res.status(400).json({ error: 'Enter feedback between 1 and 2,000 characters.' });
+        const fbId = await nextSequence('feedbacks');
+        await feedbacksCol.insertOne({
+            id: fbId,
+            userId: req.user.id,
+            type: req.body.type || 'General',
+            message,
+            createdAt: new Date().toISOString()
+        });
+        res.json({ success: true });
+    } catch (error) {
+        next(error);
+    }
 });
 
 app.post('/api/report', authenticate, async (req, res, next) => {
@@ -901,141 +1179,253 @@ app.post('/api/report', authenticate, async (req, res, next) => {
         if (!Number.isSafeInteger(reportedUserId) || reportedUserId === req.user.id || !reason || reason.length > 2000) {
             return res.status(400).json({ error: 'Provide a valid user and reason.' });
         }
-        await dbRun('INSERT INTO reports (reportedUserId, reporterId, reason) VALUES (?, ?, ?)', [reportedUserId, req.user.id, reason]);
+        const repId = await nextSequence('reports');
+        await reportsCol.insertOne({
+            id: repId,
+            reportedUserId,
+            reporterId: req.user.id,
+            reason,
+            createdAt: new Date().toISOString()
+        });
         res.json({ success: true });
     } catch (error) {
         next(error);
     }
 });
 
-// Protected admin-only ID card viewer
+// Protected admin-only School ID viewer (streams directly from Google Drive or local fallback)
 app.get('/api/admin/id-card/:userId', authenticate, requireAdmin, async (req, res, next) => {
     try {
-        const user = await dbGet('SELECT idCardUrl FROM users WHERE id = ?', [req.params.userId]);
+        const userId = parseIntId(req.params.userId);
+        const user = userId ? await usersCol.findOne({ id: userId }) : null;
         if (!user?.idCardUrl) return res.status(404).send('ID card not found.');
+
+        if (user.idCardUrl.startsWith('gdrive:')) {
+            if (!driveClient) return res.status(503).send('Google Drive credentials are not configured on this server.');
+            const fileId = user.idCardUrl.slice('gdrive:'.length);
+            if (!/^[a-zA-Z0-9_-]+$/.test(fileId)) return res.status(400).send('Invalid Drive file ID.');
+
+            const meta = await driveClient.files.get({ fileId, fields: 'mimeType,name' });
+            const streamRes = await driveClient.files.get({ fileId, alt: 'media' }, { responseType: 'stream' });
+            res.setHeader('Content-Type', meta.data.mimeType || 'image/jpeg');
+            res.setHeader('Cache-Control', 'private, no-store');
+            streamRes.data.on('error', (err) => next(err));
+            return streamRes.data.pipe(res);
+        }
+
         const filename = path.basename(user.idCardUrl);
         if (!/^[a-f0-9]{32}\.(?:jpg|jpeg|png|webp)$/i.test(filename)) {
             return res.status(400).send('Invalid file reference.');
         }
-        for (const dir of [privateUploadDir, legacyUploadDir]) {
+        for (const dir of [localFallbackUploadDir, legacyUploadDir]) {
             const fullPath = path.join(dir, filename);
             if (fs.existsSync(fullPath)) {
                 return res.sendFile(fullPath);
             }
         }
-        res.status(404).send('ID card file missing on disk.');
+        res.status(404).send('ID card file missing.');
     } catch (error) {
         next(error);
     }
 });
 
-// Admin queue for under-18 student ID verification (anti-adult-impersonation check)
-app.get('/api/admin/pending', authenticate, requireAdmin, (req, res) => {
-    db.all("SELECT id, name, email, phone, dob, schoolName, gradeOrYear, idCardUrl, isReverify, is_parent_verified, parent_name, parent_email FROM users WHERE role = 'developer' AND isAdminApproved = 0 AND isRejected = 0", (err, rows) => {
-        const sanitized = (rows || []).map((r) => ({ ...r, hasIdCard: Boolean(r.idCardUrl), age: calculateAge(r.dob) }));
-        res.json(sanitized);
-    });
+// Admin queue for under-18 student ID verification
+app.get('/api/admin/pending', authenticate, requireAdmin, async (req, res, next) => {
+    try {
+        const rows = await usersCol.find(
+            { role: 'developer', isAdminApproved: { $ne: 1 }, isRejected: { $ne: 1 } },
+            { projection: { _id: 0, id: 1, name: 1, email: 1, phone: 1, dob: 1, schoolName: 1, gradeOrYear: 1, idCardUrl: 1, isReverify: 1, is_parent_verified: 1, parent_name: 1, parent_email: 1 } }
+        ).toArray();
+        res.json(rows.map((r) => ({ ...r, hasIdCard: Boolean(r.idCardUrl), age: calculateAge(r.dob) })));
+    } catch (error) {
+        next(error);
+    }
 });
+
 app.post('/api/admin/verify/:id', authenticate, requireAdmin, async (req, res, next) => {
     try {
-        const target = await dbGet('SELECT id, dob, isEmailVerified, is_parent_verified FROM users WHERE id = ? AND role = ?', [req.params.id, 'developer']);
+        const userId = parseIntId(req.params.id);
+        const target = userId ? await usersCol.findOne({ id: userId, role: 'developer' }) : null;
         if (!target) return res.status(404).json({ error: 'Student developer not found.' });
         const age = calculateAge(target.dob);
         if (age === null || age >= 18) {
             return res.status(400).json({ error: 'Cannot approve: user is 18 or older. Only under-18 students are allowed as developers.' });
         }
-        const result = await dbRun(
-            `UPDATE users SET isAdminApproved = 1, isReverify = 0, isRejected = 0,
-             isVerified = CASE WHEN isEmailVerified = 1 AND is_parent_verified = 1 THEN 1 ELSE 0 END
-             WHERE id = ? AND role = 'developer'`,
-            [req.params.id]
+        const isVerified = target.isEmailVerified === 1 && target.is_parent_verified === 1 ? 1 : 0;
+        await usersCol.updateOne(
+            { id: userId },
+            { $set: { isAdminApproved: 1, isReverify: 0, isRejected: 0, isVerified } }
         );
-        if (!result.changes) return res.status(400).json({ error: 'This account could not be verified.' });
-        res.json({ success: true });
-    } catch (error) {
-        next(error);
-    }
-});
-app.post('/api/admin/reject/:id', authenticate, requireAdmin, async (req, res, next) => {
-    try {
-        const result = await dbRun(
-            `UPDATE users SET isRejected = 1, isVerified = 0, isAdminApproved = 0, isReverify = 0
-             WHERE id = ? AND role = 'developer'`,
-            [req.params.id]
-        );
-        if (!result.changes) return res.status(400).json({ error: 'This account cannot be rejected from the admin queue.' });
-        res.json({ success: true });
-    } catch (error) {
-        next(error);
-    }
-});
-app.delete('/api/admin/users/:id', authenticate, requireAdmin, async (req, res, next) => {
-    try {
-        const user = await dbGet('SELECT idCardUrl, isAdmin FROM users WHERE id = ?', [req.params.id]);
-        if (!user) return res.status(404).json({ error: 'User not found.' });
-        if (user.isAdmin) return res.status(400).json({ error: 'Cannot delete admin accounts.' });
-        await dbRun('DELETE FROM follows WHERE followerId = ? OR followingId = ?', [req.params.id, req.params.id]);
-        await dbRun('DELETE FROM users WHERE id = ?', [req.params.id]);
-        if (user.idCardUrl) removeStoredFile(user.idCardUrl);
         res.json({ success: true });
     } catch (error) {
         next(error);
     }
 });
 
-app.get('/api/admin/reports', authenticate, requireAdmin, (req, res) => {
-    db.all(`SELECT reports.*, COALESCE(reporter.name, 'Deleted User') as reporterName, COALESCE(reported.name, 'Deleted User') as reportedName, COALESCE(reported.email, 'N/A') as reportedEmail
-            FROM reports LEFT JOIN users as reporter ON reports.reporterId = reporter.id
-            LEFT JOIN users as reported ON reports.reportedUserId = reported.id
-            ORDER BY reports.createdAt DESC`, (err, rows) => res.json(rows || []));
+app.post('/api/admin/reject/:id', authenticate, requireAdmin, async (req, res, next) => {
+    try {
+        const userId = parseIntId(req.params.id);
+        const result = await usersCol.updateOne(
+            { id: userId, role: 'developer' },
+            { $set: { isRejected: 1, isVerified: 0, isAdminApproved: 0, isReverify: 0 } }
+        );
+        if (!result.modifiedCount) return res.status(400).json({ error: 'This account cannot be rejected from the admin queue.' });
+        res.json({ success: true });
+    } catch (error) {
+        next(error);
+    }
 });
-app.get('/api/admin/feedbacks', authenticate, requireAdmin, (req, res) => {
-    db.all(`SELECT feedbacks.*, COALESCE(users.name, 'Deleted User') as name, COALESCE(users.email, 'N/A') as email
-            FROM feedbacks LEFT JOIN users ON feedbacks.userId = users.id
-            ORDER BY feedbacks.createdAt DESC`, (err, rows) => res.json(rows || []));
+
+app.delete('/api/admin/users/:id', authenticate, requireAdmin, async (req, res, next) => {
+    try {
+        const userId = parseIntId(req.params.id);
+        const user = userId ? await usersCol.findOne({ id: userId }) : null;
+        if (!user) return res.status(404).json({ error: 'User not found.' });
+        if (user.isAdmin) return res.status(400).json({ error: 'Cannot delete admin accounts.' });
+        await followsCol.deleteMany({ $or: [{ followerId: userId }, { followingId: userId }] });
+        await usersCol.deleteOne({ id: userId });
+        if (user.idCardUrl) await removeStoredFile(user.idCardUrl);
+        res.json({ success: true });
+    } catch (error) {
+        next(error);
+    }
 });
-app.get('/api/admin/users', authenticate, requireAdmin, (req, res) => {
-    db.all(`SELECT id, name, email, phone, dob, role, isVerified, isEmailVerified, is_parent_verified, isAdminApproved, upiId, parent_upi_id, isRejected FROM users WHERE role != 'admin' ORDER BY id DESC`, (err, rows) => {
-        (rows || []).forEach(r => { r.upiId = r.upiId || r.parent_upi_id; r.age = calculateAge(r.dob); });
-        res.json(rows || []);
-    });
+
+app.get('/api/admin/reports', authenticate, requireAdmin, async (req, res, next) => {
+    try {
+        const reports = await reportsCol.find().sort({ createdAt: -1 }).toArray();
+        const userIds = [...new Set(reports.flatMap((r) => [r.reporterId, r.reportedUserId]).filter(Boolean))];
+        const users = await usersCol.find({ id: { $in: userIds } }).toArray();
+        const userMap = new Map(users.map((u) => [u.id, u]));
+        res.json(reports.map((r) => ({
+            ...r,
+            reporterName: userMap.get(r.reporterId)?.name || 'Deleted User',
+            reportedName: userMap.get(r.reportedUserId)?.name || 'Deleted User',
+            reportedEmail: userMap.get(r.reportedUserId)?.email || 'N/A'
+        })));
+    } catch (error) {
+        next(error);
+    }
+});
+
+app.get('/api/admin/feedbacks', authenticate, requireAdmin, async (req, res, next) => {
+    try {
+        const feedbacks = await feedbacksCol.find().sort({ createdAt: -1 }).toArray();
+        const userIds = [...new Set(feedbacks.map((f) => f.userId).filter(Boolean))];
+        const users = await usersCol.find({ id: { $in: userIds } }).toArray();
+        const userMap = new Map(users.map((u) => [u.id, u]));
+        res.json(feedbacks.map((f) => ({
+            ...f,
+            name: userMap.get(f.userId)?.name || 'Deleted User',
+            email: userMap.get(f.userId)?.email || 'N/A'
+        })));
+    } catch (error) {
+        next(error);
+    }
+});
+
+app.get('/api/admin/users', authenticate, requireAdmin, async (req, res, next) => {
+    try {
+        const rows = await usersCol.find(
+            { role: { $ne: 'admin' } },
+            { projection: { _id: 0, id: 1, name: 1, email: 1, phone: 1, dob: 1, role: 1, isVerified: 1, isEmailVerified: 1, is_parent_verified: 1, isAdminApproved: 1, upiId: 1, parent_upi_id: 1, isRejected: 1 } }
+        ).sort({ id: -1 }).toArray();
+        rows.forEach((r) => { r.upiId = r.upiId || r.parent_upi_id; r.age = calculateAge(r.dob); });
+        res.json(rows);
+    } catch (error) {
+        next(error);
+    }
 });
 
 // Admin Banking & Project Escrow Trackers (with incoming & outgoing timestamps)
-app.get('/api/admin/banking', authenticate, requireAdmin, (req, res) => {
-    Promise.all([
-        dbGet(`SELECT COALESCE(SUM(budget), 0) as volume, COALESCE(SUM(CAST(budget * 0.1 AS INTEGER)), 0) as profit FROM jobs WHERE fundingVerified = 1 AND status = 'completed'`),
-        dbAll(`SELECT jobs.id, jobs.title, jobs.budget, jobs.fundedAt, COALESCE(dev.name, 'Deleted Developer') as devName, dev.upiId, dev.parent_upi_id
-               FROM jobs LEFT JOIN users as dev ON jobs.developerId = dev.id
-               WHERE jobs.payoutRequested = 1 AND jobs.status = 'completed' AND jobs.fundingVerified = 1`),
-        dbAll(`SELECT jobs.id, jobs.title, jobs.budget, jobs.fundedUtr, jobs.fundedAt, jobs.fundingVerified, COALESCE(buyer.name, 'Deleted Buyer') as buyerName, COALESCE(dev.name, 'Unassigned') as devName, jobs.status
-               FROM jobs LEFT JOIN users as buyer ON jobs.buyerId = buyer.id
-               LEFT JOIN users as dev ON jobs.developerId = dev.id
-               WHERE jobs.fundedUtr IS NOT NULL AND jobs.payoutRequested != 2`),
-        dbAll(`SELECT jobs.id, jobs.title, jobs.budget, jobs.fundedUtr, jobs.fundedAt, jobs.paidOutUtr, jobs.paidOutAt, COALESCE(buyer.name, 'Deleted Buyer') as buyerName, COALESCE(dev.name, 'Deleted Developer') as devName, dev.upiId, dev.parent_upi_id
-               FROM jobs LEFT JOIN users as buyer ON jobs.buyerId = buyer.id
-               LEFT JOIN users as dev ON jobs.developerId = dev.id
-               WHERE jobs.payoutRequested = 2 ORDER BY jobs.paidOutAt DESC LIMIT 25`)
-    ]).then(([stats, pendingPayouts, escrowFunds, completedPayouts]) => {
-        pendingPayouts.forEach((job) => { job.upiId = job.upiId || job.parent_upi_id; });
-        completedPayouts.forEach((job) => { job.upiId = job.upiId || job.parent_upi_id; });
-        res.json({ volume: stats.volume, profit: stats.profit, pendingPayouts, escrowFunds, completedPayouts });
-    }).catch((error) => {
-        console.error('Could not load admin banking data:', error);
-        res.status(500).json({ error: 'Could not load banking data.' });
-    });
+app.get('/api/admin/banking', authenticate, requireAdmin, async (req, res, next) => {
+    try {
+        const [completedFunded, pendingPayoutJobs, escrowJobs, completedPayoutJobs] = await Promise.all([
+            jobsCol.find({ fundingVerified: 1, status: 'completed' }).toArray(),
+            jobsCol.find({ payoutRequested: 1, status: 'completed', fundingVerified: 1 }).toArray(),
+            jobsCol.find({ fundedUtr: { $ne: null }, payoutRequested: { $ne: 2 } }).toArray(),
+            jobsCol.find({ payoutRequested: 2 }).sort({ paidOutAt: -1 }).limit(25).toArray()
+        ]);
+
+        const allUserIds = [...new Set([
+            ...pendingPayoutJobs.map((j) => j.developerId),
+            ...escrowJobs.flatMap((j) => [j.buyerId, j.developerId]),
+            ...completedPayoutJobs.flatMap((j) => [j.buyerId, j.developerId])
+        ].filter(Boolean))];
+        const users = await usersCol.find({ id: { $in: allUserIds } }).toArray();
+        const userMap = new Map(users.map((u) => [u.id, u]));
+
+        const volume = completedFunded.reduce((sum, j) => sum + (j.budget || 0), 0);
+        const profit = completedFunded.reduce((sum, j) => sum + Math.floor((j.budget || 0) * 0.1), 0);
+
+        const pendingPayouts = pendingPayoutJobs.map((j) => {
+            const dev = userMap.get(j.developerId);
+            return {
+                id: j.id,
+                title: j.title,
+                budget: j.budget,
+                fundedAt: j.fundedAt,
+                devName: dev?.name || 'Deleted Developer',
+                upiId: dev?.upiId || dev?.parent_upi_id || null
+            };
+        });
+
+        const escrowFunds = escrowJobs.map((j) => ({
+            id: j.id,
+            title: j.title,
+            budget: j.budget,
+            fundedUtr: j.fundedUtr,
+            fundedAt: j.fundedAt,
+            fundingVerified: j.fundingVerified,
+            buyerName: userMap.get(j.buyerId)?.name || 'Deleted Buyer',
+            devName: userMap.get(j.developerId)?.name || 'Unassigned',
+            status: j.status
+        }));
+
+        const completedPayouts = completedPayoutJobs.map((j) => {
+            const dev = userMap.get(j.developerId);
+            return {
+                id: j.id,
+                title: j.title,
+                budget: j.budget,
+                fundedUtr: j.fundedUtr,
+                fundedAt: j.fundedAt,
+                paidOutUtr: j.paidOutUtr,
+                paidOutAt: j.paidOutAt,
+                buyerName: userMap.get(j.buyerId)?.name || 'Deleted Buyer',
+                devName: dev?.name || 'Deleted Developer',
+                upiId: dev?.upiId || dev?.parent_upi_id || null
+            };
+        });
+
+        res.json({ volume, profit, pendingPayouts, escrowFunds, completedPayouts });
+    } catch (error) {
+        next(error);
+    }
 });
 
 app.post('/api/admin/verify-funding/:id', authenticate, requireAdmin, async (req, res, next) => {
     try {
-        const result = await dbRun(
-            `UPDATE jobs SET fundingVerified = 1,
-             status = CASE WHEN status = 'awaiting_payment' THEN 'in_progress' ELSE status END
-             WHERE id = ? AND status IN ('awaiting_payment', 'in_progress', 'in_review', 'completed')
-             AND fundedUtr IS NOT NULL AND fundingVerified = 0`,
-            [req.params.id]
+        const jobId = parseIntId(req.params.id);
+        const job = jobId
+            ? await jobsCol.findOne({
+                id: jobId,
+                status: { $in: ['awaiting_payment', 'in_progress', 'in_review', 'completed'] },
+                fundedUtr: { $ne: null },
+                fundingVerified: 0
+            })
+            : null;
+        if (!job) return res.status(400).json({ error: 'This project has no pending funding confirmation.' });
+
+        await jobsCol.updateOne(
+            { id: jobId },
+            {
+                $set: {
+                    fundingVerified: 1,
+                    status: job.status === 'awaiting_payment' ? 'in_progress' : job.status
+                }
+            }
         );
-        if (!result.changes) return res.status(400).json({ error: 'This project has no pending funding confirmation.' });
         res.json({ success: true });
     } catch (error) {
         next(error);
@@ -1044,14 +1434,16 @@ app.post('/api/admin/verify-funding/:id', authenticate, requireAdmin, async (req
 
 app.post('/api/admin/pay-job/:id', authenticate, requireAdmin, async (req, res, next) => {
     try {
-        if (!/^[0-9]{12}$/.test(req.body.utr || '')) return res.status(400).json({ error: 'Enter a valid 12-digit payout UTR.' });
+        const jobId = parseIntId(req.params.id);
+        if (!jobId || !/^[0-9]{12}$/.test(req.body.utr || '')) {
+            return res.status(400).json({ error: 'Enter a valid 12-digit payout UTR.' });
+        }
         const paidOutAt = new Date().toISOString();
-        const result = await dbRun(
-            `UPDATE jobs SET paidOutUtr = ?, paidOutAt = ?, payoutRequested = 2
-             WHERE id = ? AND status = 'completed' AND fundingVerified = 1 AND payoutRequested = 1`,
-            [req.body.utr, paidOutAt, req.params.id]
+        const result = await jobsCol.updateOne(
+            { id: jobId, status: 'completed', fundingVerified: 1, payoutRequested: 1 },
+            { $set: { paidOutUtr: req.body.utr, paidOutAt, payoutRequested: 2 } }
         );
-        if (!result.changes) return res.status(400).json({ error: 'This payout is not pending or has already been paid.' });
+        if (!result.modifiedCount) return res.status(400).json({ error: 'This payout is not pending or has already been paid.' });
         res.json({ success: true, paidOutAt });
     } catch (error) {
         next(error);
@@ -1063,6 +1455,7 @@ app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);
     if (err instanceof multer.MulterError) return res.status(400).json({ error: 'ID image must be 5 MB or smaller.' });
     if (err.message?.startsWith('Only JPEG')) return res.status(400).json({ error: err.message });
+    if (err.message?.startsWith('Google Drive storage')) return res.status(503).json({ error: err.message });
     res.status(500).json({ error: 'An unexpected server error occurred.' });
 });
 
@@ -1072,7 +1465,7 @@ initializeDatabase()
         const shutdown = (signal) => {
             console.log(`${signal} received, shutting down gracefully...`);
             server.close(() => {
-                db.close(() => process.exit(0));
+                mongoClient.close().finally(() => process.exit(0));
             });
         };
         process.on('SIGTERM', () => shutdown('SIGTERM'));

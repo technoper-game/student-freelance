@@ -1,7 +1,7 @@
 {
   "name": "student-freelance-market",
   "version": "1.0.0",
-  "description": "Under-18 Student P2P Freelance Marketplace",
+  "description": "Under-18 Student P2P Freelance Marketplace (MongoDB Atlas + Google Drive)",
   "main": "server.js",
   "engines": {
     "node": ">=20.0.0"
@@ -10,6 +10,7 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "check": "node --check server.js",
+    "drive:auth": "node scripts/get-drive-token.js",
     "publish:prod": "powershell -ExecutionPolicy Bypass -File ./publish.ps1"
   },
   "dependencies": {
@@ -17,12 +18,10 @@
     "cors": "^2.8.5",
     "dotenv": "^18.0.10",
     "express": "^4.18.2",
+    "googleapis": "^144.0.0",
     "jsonwebtoken": "^9.0.2",
+    "mongodb": "^6.12.0",
     "multer": "^1.4.5-lts.1",
-    "nodemailer": "^6.10.1",
-    "sqlite3": "^5.1.6"
-  },
-  "allowScripts": {
-    "sqlite3@5.1.7": true
+    "nodemailer": "^6.10.1"
   }
 }

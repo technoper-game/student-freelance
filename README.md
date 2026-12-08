@@ -1,35 +1,23 @@
 # student-freelance (TechnoDev)
 
-Under-18 student peer-to-peer freelance marketplace built with Node.js, Express, SQLite, and Nodemailer.
+Under-18 student peer-to-peer freelance marketplace powered by **MongoDB Atlas** (cloud database) and **Google Drive** (private School ID storage), built with Node.js, Express, and Nodemailer.
 
-## Verification & Safety Architecture
+## Cloud Architecture (Zero Ephemeral Disk Loss on Render Free Tier)
 
-- **Under-18 Developers Only:** Developers must be strictly under 18 years old. Adults (18+) may register as Buyers.
-- **3-Layer Student Verification:** Every student developer must complete:
-  1. Email verification link (`GMAIL_EMAIL` / `GMAIL_APP_PASSWORD`)
-  2. Parent email approval link + parent UPI ID (`parent_upi_id`)
-  3. School ID card upload (`private_uploads/`) reviewed and approved manually by the Admin
-- **Escrow UPI Flow:** Buyers pay via a dynamically generated UPI QR code or one-tap `upi://pay` app link tagged with `TD-JOB-<id>` and submit their 12-digit UTR with automatic timestamps (`fundedAt` and `paidOutAt`).
+- **Database:** MongoDB Atlas (`MONGODB_URI` + `MONGODB_DB_NAME`) stores all users, projects, bids, workspace chats, and UTR payment audit logs permanently in the cloud.
+- **School ID Storage:** Uploaded student School ID cards stream directly from memory (`multer.memoryStorage()`) into a private Google Drive folder (`GOOGLE_DRIVE_FOLDER_ID`) via OAuth2 (`googleapis`) and are streamed securely to the Admin Panel via `/api/admin/id-card/:userId`.
+- **Under-18 Verification:** Developers must be strictly under 18 and complete Email Verification + Parent Email Approval + Manual Admin School ID Approval.
 
-## Local Setup
+## Setup Instructions
 
-1. Install dependencies:
+1. **Install dependencies:**
    ```bash
    npm install
    ```
-2. Copy `.env.example` to `.env` and set your environment variables:
-   - `JWT_SECRET`: random string (32+ characters).
-   - `APP_BASE_URL`: `http://localhost:3000` locally, or your public `https://...` URL in production.
-   - `ADMIN_EMAIL` & `ADMIN_PASSWORD`: administrator account seeded at startup (password must be 12+ characters).
-   - `ESCROW_UPI_ID`: verified UPI ID shown in buyer QR codes and `upi://pay` links.
-   - `GMAIL_EMAIL` & `GMAIL_APP_PASSWORD`: Gmail account and App Password for student, parent, and password-reset emails.
-3. Start the server:
-   ```bash
-   npm start
-   ```
-
-## Deploying & Publishing
-
-- **One-Command GitHub Publish:** `npm run publish:prod`
-- **Render Blueprint:** Includes `render.yaml` with a persistent disk at `/var/data` (`DATA_DIR=/var/data`) and `/api/health` readiness check.
-- **Docker:** Includes a lightweight Node 20 `Dockerfile` with built-in `HEALTHCHECK`.
+2. **Configure MongoDB Atlas:**
+   - Create a free M0 cluster on [MongoDB Atlas](https://www.mongodb.com/atlas), add `0.0.0.0/0` to Network Access (so Render can connect), and copy your connection string into `MONGODB_URI`.
+3. **Configure Google Drive Storage:**
+   - In Google Cloud Console, enable the **Google Drive API**, create an **OAuth 2.0 Client ID** (Desktop or Web with redirect URI `http://localhost:3333/oauth2callback`), and create a private folder in Google Drive (copy its folder ID from the URL into `GOOGLE_DRIVE_FOLDER_ID`).
+   - Run `npm run drive:auth` once locally to generate `GOOGLE_DRIVE_REFRESH_TOKEN`.
+4. **Deploy on Render:**
+   - Push to GitHub (`npm run publish:prod`) and set all variables from `.env.example` in your Render service's **Environment** tab.
