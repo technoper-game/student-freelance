@@ -29,6 +29,9 @@ if (Boolean(process.env.ADMIN_EMAIL) !== Boolean(process.env.ADMIN_PASSWORD)) {
     throw new Error('Set both ADMIN_EMAIL and ADMIN_PASSWORD to create the administrator account.');
 }
 
+const BREVO_API_KEY = process.env.BREVO_API_KEY;
+const BREVO_SENDER_EMAIL = (process.env.BREVO_SENDER_EMAIL || process.env.GMAIL_EMAIL || '').trim();
+const BREVO_SENDER_NAME = (process.env.BREVO_SENDER_NAME || 'TechnoDev').trim();
 const GMAIL_EMAIL = process.env.GMAIL_EMAIL;
 const GMAIL_APP_PASSWORD = process.env.GMAIL_APP_PASSWORD;
 const APP_BASE_URL = (process.env.APP_BASE_URL || `http://localhost:${PORT}`).replace(/\/+$/, '');
@@ -38,8 +41,31 @@ const transporter = GMAIL_EMAIL && GMAIL_APP_PASSWORD
     ? nodemailer.createTransport({ service: 'gmail', auth: { user: GMAIL_EMAIL, pass: GMAIL_APP_PASSWORD } })
     : null;
 
-function sendEmail(message) {
-    if (!transporter) throw new Error('Email is not configured. Set GMAIL_EMAIL and GMAIL_APP_PASSWORD.');
+const isEmailConfigured = Boolean((BREVO_API_KEY && BREVO_SENDER_EMAIL) || transporter);
+
+async function sendEmail(message) {
+    if (BREVO_API_KEY && BREVO_SENDER_EMAIL) {
+        const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+            method: 'POST',
+            headers: {
+                'accept': 'application/json',
+                'api-key': BREVO_API_KEY,
+                'content-type': 'application/json'
+            },
+            body: JSON.stringify({
+                sender: { name: BREVO_SENDER_NAME, email: BREVO_SENDER_EMAIL },
+                to: [{ email: message.to }],
+                subject: message.subject,
+                htmlContent: message.html
+            })
+        });
+        if (!res.ok) {
+            const errBody = await res.text().catch(() => '');
+            throw new Error(`Brevo API error (${res.status}): ${errBody}`);
+        }
+        return res.json();
+    }
+    if (!transporter) throw new Error('Email is not configured. Set BREVO_API_KEY (and BREVO_SENDER_EMAIL) or GMAIL_EMAIL/GMAIL_APP_PASSWORD.');
     return transporter.sendMail({ from: GMAIL_EMAIL, ...message });
 }
 
@@ -135,7 +161,8 @@ app.get('/api/health', async (req, res) => {
         environment: process.env.NODE_ENV || 'development',
         database: dbConnected ? 'mongodb_connected' : 'disconnected',
         driveConfigured: Boolean(driveClient),
-        emailConfigured: Boolean(transporter)
+        emailConfigured: isEmailConfigured,
+        emailProvider: (BREVO_API_KEY && BREVO_SENDER_EMAIL) ? 'brevo_api' : (transporter ? 'gmail_smtp' : 'none')
     });
 });
 
@@ -328,7 +355,7 @@ app.post('/api/register', upload.single('idCard'), async (req, res, next) => {
                 return res.status(400).json({ error: 'Student email and parent email cannot be the same. Please enter a different parent email address.' });
             }
         }
-        if (!transporter) {
+        if (!isEmailConfigured) {
             return res.status(503).json({ error: 'Email verification is unavailable. Please try again later.' });
         }
 
@@ -523,7 +550,7 @@ app.post('/api/login', async (req, res, next) => {
 
 app.post('/api/forgot-password', async (req, res, next) => {
     try {
-        if (!req.body.email || !transporter) {
+        if (!req.body.email || !isEmailConfigured) {
             return res.status(503).json({ error: 'Password recovery is temporarily unavailable.' });
         }
         const resetToken = crypto.randomBytes(32).toString('hex');
@@ -584,7 +611,7 @@ app.post('/api/profile/edit', authenticate, upload.single('idCard'), async (req,
 
         const normalizedEmail = email.trim().toLowerCase();
         const emailChanged = normalizedEmail !== user.email;
-        if (emailChanged && !transporter) {
+        if (emailChanged && !isEmailConfigured) {
             return res.status(503).json({ error: 'Email verification is unavailable. Email was not changed.' });
         }
 
@@ -677,7 +704,7 @@ app.post('/api/profile/upi', authenticate, async (req, res, next) => {
         }
         await usersCol.updateOne({ id: req.user.id }, { $set: updateSet });
 
-        if (user.parent_email && transporter) {
+        if (user.parent_email && isEmailConfigured) {
             await sendEmail({
                 to: user.parent_email,
                 subject: 'Alert: Parent Payout UPI ID Updated on TechnoDev',
