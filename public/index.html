@@ -89,10 +89,23 @@
         <!-- AUTH VIEW -->
         <div id="auth-view" class="max-w-md mx-auto glass-card p-8 rounded-3xl shadow-2xl hidden">
             <h2 class="text-3xl font-extrabold mb-2 text-center text-white" id="auth-title">Welcome Back</h2>
-            <p id="auth-subtitle" class="text-xs text-center text-slate-400 mb-6 hidden">Developers must be under 18 with School ID & Parent Consent. Buyers can be any age.</p>
+            <p id="auth-subtitle" class="text-xs text-center text-slate-400 mb-4 hidden">Developers must be under 18. Buyers can be any age (under-18 buyers also require School ID & Parent Approval). One email can hold 1 Developer + 1 Buyer account.</p>
+
+            <!-- Account Creation / Status Banner -->
+            <div id="auth-status-banner" class="hidden mb-5 p-4 rounded-2xl border text-sm"></div>
+
+            <!-- Dual-Role Switcher Banner (shown when an email has both Developer & Buyer accounts on login) -->
+            <div id="role-picker-banner" class="hidden mb-5 p-4 rounded-2xl bg-blue-950/70 border border-blue-500/50 text-sm space-y-3">
+                <p class="font-bold text-blue-300">This email has both a Developer and a Buyer account. Choose which account to log into:</p>
+                <div class="flex gap-2">
+                    <button type="button" onclick="loginWithRole('developer')" class="flex-1 bg-purple-600 hover:bg-purple-500 text-white font-bold py-2 rounded-xl transition">💻 Developer</button>
+                    <button type="button" onclick="loginWithRole('buyer')" class="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 rounded-xl transition">🎯 Buyer</button>
+                </div>
+            </div>
+
             <form id="auth-form" class="space-y-4">
-                <input type="email" id="email" placeholder="Email Address" required class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500 transition-colors">
-                <input type="password" id="password" placeholder="Password (min 8 characters)" required class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500 transition-colors">
+                <input type="email" id="email" oninput="checkParentEmailMatch(); hideAuthStatusBanner();" placeholder="Email Address" required class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500 transition-colors">
+                <input type="password" id="password" oninput="hideAuthStatusBanner();" placeholder="Password (min 8 characters)" required class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500 transition-colors">
                 
                 <div id="reg-fields" class="hidden space-y-4">
                     <input type="text" id="name" placeholder="Full Legal Name" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white focus:border-blue-500 outline-none">
@@ -106,7 +119,7 @@
                     <div class="flex gap-4">
                         <div class="w-1/2">
                             <label class="text-xs text-slate-400 ml-1">Date of Birth</label>
-                            <input type="date" id="dob" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500">
+                            <input type="date" id="dob" onchange="updateRoleFields()" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500">
                         </div>
                         <div class="w-1/2 pt-4" id="grade-container">
                             <input type="text" id="gradeOrYear" placeholder="Class / Grade (e.g. 10th)" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500">
@@ -117,20 +130,25 @@
                         <input type="text" id="schoolName" placeholder="School Name" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500">
                     </div>
 
-                    <!-- Developer-only verification: School ID + Parent Consent -->
+                    <!-- Minor verification: School ID + Parent Consent (for all Developers AND under-18 Buyers) -->
                     <div id="dev-verification-fields" class="space-y-4">
                         <div class="border-2 border-dashed border-purple-500/50 bg-purple-900/20 p-5 rounded-xl text-center">
-                            <p class="text-sm font-semibold text-purple-300 mb-1">Upload School ID Card (Required)</p>
+                            <p class="text-sm font-semibold text-purple-300 mb-1">Upload School ID Card (Required for Under-18)</p>
                             <p class="text-[11px] text-slate-400 mb-3">Manually reviewed by Admin to verify age & student status.</p>
                             <input type="file" id="idCard" accept="image/jpeg,image/png,image/webp" class="w-full text-sm text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-purple-600 file:text-white cursor-pointer">
                         </div>
                         
                         <div class="space-y-3 border-t border-slate-700 pt-4">
-                            <p class="text-sm font-bold text-purple-400">Parent Consent & Payout UPI (Required)</p>
+                            <p id="parent-section-title" class="text-sm font-bold text-purple-400">Parent Consent & Payout UPI (Required)</p>
                             <input type="text" id="parentName" placeholder="Parent's Legal Name" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500">
-                            <input type="email" id="parentEmail" placeholder="Parent's Email Address" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500">
-                            <input type="text" id="parentUpi" placeholder="Parent's Payout UPI ID (e.g. name@okaxis)" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500">
-                            <p class="text-[11px] text-slate-400 ml-1">An approval link is emailed to your parent, and all payouts go exclusively to your parent's UPI ID.</p>
+                            <input type="email" id="parentEmail" oninput="checkParentEmailMatch()" placeholder="Parent's Email Address (must differ from student email)" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500">
+                            <div id="parent-email-warning" class="hidden p-3 rounded-xl bg-amber-950/80 border border-amber-500/60 text-amber-200 text-xs font-semibold">
+                                ⚠️ Student email and parent email cannot be the same. Please change the parent email to your parent/guardian's own email address.
+                            </div>
+                            <div id="parent-upi-container">
+                                <input type="text" id="parentUpi" placeholder="Parent's Payout UPI ID (e.g. name@okaxis)" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500">
+                            </div>
+                            <p id="parent-consent-note" class="text-[11px] text-slate-400 ml-1">An approval link is emailed to your parent, and all payouts go exclusively to your parent's UPI ID.</p>
                         </div>
                     </div>
                 </div>
@@ -163,12 +181,12 @@
                 <div id="verification-banner" class="bg-gradient-to-r from-yellow-600 to-amber-600 text-white p-4 rounded-xl shadow-md hidden flex items-center justify-between mb-6">
                     <div>
                         <p class="font-black text-lg">⏳ Verification Pending</p>
-                        <p id="verification-banner-detail" class="text-sm font-medium">Both Parent Email Approval and Admin School ID Review are required before you can place bids.</p>
+                        <p id="verification-banner-detail" class="text-sm font-medium">Both Parent Email Approval and Admin School ID Review are required before you can place bids or post projects.</p>
                     </div>
                 </div>
 
                 <div id="rejection-banner" class="bg-gradient-to-r from-red-600 to-red-800 text-white p-4 rounded-xl shadow-md hidden flex items-center justify-between mb-6">
-                    <div><p class="font-black text-lg">❌ School ID Rejected</p><p class="text-sm font-medium">Your student verification was rejected. Upload a clear under-18 School ID in Settings.</p></div>
+                    <div><p class="font-black text-lg">❌ School ID Rejected</p><p class="text-sm font-medium">Your under-18 School ID verification was rejected. Upload a clear School ID in Settings.</p></div>
                 </div>
 
                 <!-- Tab 1: Overview Stats -->
@@ -331,7 +349,7 @@
                             <input type="tel" id="edit-phone" placeholder="Contact / WhatsApp Number (10 digits)" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none">
                             <input type="date" id="edit-dob" readonly title="Date of birth cannot be changed after registration" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-slate-400 outline-none cursor-not-allowed">
                             <div id="edit-dev-fields" class="space-y-4 border-t border-slate-700 pt-4">
-                                <p class="text-sm font-bold text-blue-400">Student Developer Info (Under 18)</p>
+                                <p class="text-sm font-bold text-blue-400">Under-18 School Verification Info</p>
                                 <input type="text" id="edit-school" placeholder="School Name" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white">
                                 <input type="text" id="edit-grade" placeholder="Class / Grade" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white">
                                 <div class="border-2 border-dashed border-slate-600 bg-slate-800/30 p-4 rounded-xl">
@@ -451,7 +469,11 @@
         async function apiRequest(url, options={}) {
             const response = await fetch(url, options);
             const data = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
+            if (!response.ok) {
+                const err = new Error(data.error || `Request failed (${response.status}).`);
+                err.data = data;
+                throw err;
+            }
             return data;
         }
         function reportRequestError(error){ showToast(error.message || 'Request failed. Please try again.', 'error'); }
@@ -466,19 +488,67 @@
             return age < 0 ? null : age;
         }
 
+        function showAuthStatusBanner(title, detail, variant = 'success') {
+            const banner = document.getElementById('auth-status-banner');
+            if (!banner) return;
+            banner.className = variant === 'error'
+                ? 'mb-5 p-4 rounded-2xl border bg-red-950/80 border-red-500/60 text-red-100 text-sm'
+                : 'mb-5 p-4 rounded-2xl border bg-emerald-950/80 border-emerald-500/60 text-emerald-100 text-sm';
+            banner.innerHTML = `<p class="font-extrabold text-base mb-1">${variant === 'error' ? '⚠️' : '✅'} ${escapeHtml(title)}</p><p class="text-xs leading-relaxed opacity-95">${escapeHtml(detail)}</p>`;
+            banner.classList.remove('hidden');
+        }
+
+        function hideAuthStatusBanner() {
+            document.getElementById('auth-status-banner')?.classList.add('hidden');
+            document.getElementById('role-picker-banner')?.classList.add('hidden');
+        }
+
+        function checkParentEmailMatch() {
+            const studentEmail = (document.getElementById('email')?.value || '').trim().toLowerCase();
+            const parentEmail = (document.getElementById('parentEmail')?.value || '').trim().toLowerCase();
+            const warnEl = document.getElementById('parent-email-warning');
+            const parentInput = document.getElementById('parentEmail');
+            const isSame = Boolean(studentEmail && parentEmail && studentEmail === parentEmail);
+            if (warnEl) warnEl.classList.toggle('hidden', !isSame);
+            if (parentInput) {
+                parentInput.classList.toggle('border-amber-500', isSame);
+                parentInput.classList.toggle('border-slate-700', !isSame);
+            }
+            return isSame;
+        }
+
+        function isMinorRegistration() {
+            const role = document.getElementById('role')?.value;
+            if (role === 'developer') return true;
+            const age = ageFromDate(document.getElementById('dob')?.value);
+            return role === 'buyer' && age !== null && age < 18;
+        }
+
         function updateRoleFields(){
             const registration = !isLogin;
-            const isDeveloper = document.getElementById('role').value === 'developer';
+            const role = document.getElementById('role').value;
+            const isDeveloper = role === 'developer';
+            const isMinor = isMinorRegistration();
+
             ['name','phone','dob'].forEach(id => document.getElementById(id).required = registration);
-            document.getElementById('dev-verification-fields').classList.toggle('hidden', !isDeveloper);
-            document.getElementById('grade-container').classList.toggle('hidden', !isDeveloper);
-            document.getElementById('schoolName').placeholder = isDeveloper ? 'School Name (Required)' : 'School / Company / Organization (Optional)';
-            document.getElementById('schoolName').required = registration && isDeveloper;
-            document.getElementById('gradeOrYear').required = registration && isDeveloper;
-            document.getElementById('idCard').required = registration && isDeveloper;
-            ['parentName','parentEmail','parentUpi'].forEach(id => {
-                document.getElementById(id).required = registration && isDeveloper;
-            });
+            document.getElementById('dev-verification-fields').classList.toggle('hidden', !isMinor);
+            document.getElementById('grade-container').classList.toggle('hidden', !isMinor);
+            document.getElementById('schoolName').placeholder = isMinor ? 'School Name (Required)' : 'Company / Organization (Optional)';
+            document.getElementById('schoolName').required = registration && isMinor;
+            document.getElementById('gradeOrYear').required = registration && isMinor;
+            document.getElementById('idCard').required = registration && isMinor;
+
+            document.getElementById('parentName').required = registration && isMinor;
+            document.getElementById('parentEmail').required = registration && isMinor;
+            document.getElementById('parentUpi').required = registration && isDeveloper;
+            document.getElementById('parent-upi-container').classList.toggle('hidden', !isDeveloper);
+            document.getElementById('parent-section-title').innerText = isDeveloper
+                ? 'Parent Consent & Payout UPI (Required)'
+                : 'Parent Consent (Required for Under-18 Buyers)';
+            document.getElementById('parent-consent-note').innerText = isDeveloper
+                ? "An approval link is emailed to your parent, and all payouts go exclusively to your parent's UPI ID."
+                : 'An approval link is emailed to your parent/guardian before your under-18 buyer account is activated.';
+            checkParentEmailMatch();
         }
 
         // Dashboard Tabs
@@ -512,9 +582,10 @@
             if (tabName === 'invoice') loadTransactions().catch(reportRequestError);
         }
 
-        function toggleAuthMode(fl){ 
+        function toggleAuthMode(fl, preserveBanner = false){ 
             document.getElementById('landing-page')?.classList.add('hidden'); 
             document.getElementById('auth-view')?.classList.remove('hidden'); 
+            if (!preserveBanner) hideAuthStatusBanner();
             isLogin=fl!==undefined?fl:!isLogin; 
             if(document.getElementById('auth-title')) document.getElementById('auth-title').innerText=isLogin?'Welcome Back':'Create Account'; 
             if(document.getElementById('auth-toggle')) document.getElementById('auth-toggle').innerText=isLogin?"Don't have an account? Sign Up":'Already have an account? Login'; 
@@ -524,9 +595,31 @@
             document.getElementById('forgot-btn')?.classList.toggle('hidden',!isLogin); 
             updateRoleFields();
         }
+
+        async function loginWithRole(selectedRole) {
+            const emailVal = document.getElementById('email').value.trim().toLowerCase();
+            const passwordVal = document.getElementById('password').value;
+            try {
+                const data = await apiRequest('/api/login', {
+                    method: 'POST',
+                    headers: apiHeaders,
+                    body: JSON.stringify({ email: emailVal, password: passwordVal, role: selectedRole })
+                });
+                localStorage.setItem('token', data.token);
+                showToast('Logged in!');
+                await loadApp();
+            } catch (error) {
+                if (error.message === 'needs_email') {
+                    showAuthStatusBanner('Email Verification Required', 'Please click the verification link sent to your email before logging in.', 'error');
+                    return;
+                }
+                reportRequestError(error);
+            }
+        }
         
         document.getElementById('auth-form').onsubmit = async (e) => {
             e.preventDefault();
+            hideAuthStatusBanner();
             const emailVal = document.getElementById('email').value.trim().toLowerCase();
             try{
                 if(isLogin) {
@@ -547,22 +640,60 @@
                 if(role === 'developer' && age >= 18) return showToast('Only under-18 students can register as a Developer.', 'error');
                 if(document.getElementById('password').value.length < 8) return showToast('Password must be at least 8 characters.', 'error');
 
-                const formData = new FormData();
-                ['email','name','dob','schoolName','gradeOrYear','role','phone'].forEach(id => formData.append(id, document.getElementById(id).value.trim()));
-                formData.append('password', document.getElementById('password').value);
-                if(role === 'developer') {
-                    const idCard = document.getElementById('idCard').files[0];
-                    if(!idCard) return showToast('Upload your School ID card for verification.', 'error');
-                    formData.append('idCard', idCard);
-                    formData.append('parent_name', document.getElementById('parentName').value.trim());
-                    formData.append('parent_email', document.getElementById('parentEmail').value.trim());
-                    formData.append('parent_upi_id', document.getElementById('parentUpi').value.trim());
+                const isMinor = isMinorRegistration();
+                if (isMinor && checkParentEmailMatch()) {
+                    showAuthStatusBanner(
+                        'Change Parent Email Address',
+                        'Your student email and parent email cannot be the same. Enter a different email address belonging to your parent or guardian.',
+                        'error'
+                    );
+                    document.getElementById('parentEmail')?.focus();
+                    return;
                 }
-                const resp = await apiRequest('/api/register', {method: 'POST', body: formData});
-                showToast(resp.message || 'Account created! Check your email to verify.');
-                toggleAuthMode(true);
+
+                const submitBtn = document.getElementById('auth-submit-btn');
+                const origText = submitBtn.innerText;
+                submitBtn.disabled = true;
+                submitBtn.innerText = 'Creating Account...';
+
+                try {
+                    const formData = new FormData();
+                    ['email','name','dob','schoolName','gradeOrYear','role','phone'].forEach(id => formData.append(id, document.getElementById(id).value.trim()));
+                    formData.append('password', document.getElementById('password').value);
+                    if(isMinor) {
+                        const idCard = document.getElementById('idCard').files[0];
+                        if(!idCard) return showToast('Upload your School ID card for verification.', 'error');
+                        formData.append('idCard', idCard);
+                        formData.append('parent_name', document.getElementById('parentName').value.trim());
+                        formData.append('parent_email', document.getElementById('parentEmail').value.trim());
+                        if (role === 'developer') {
+                            formData.append('parent_upi_id', document.getElementById('parentUpi').value.trim());
+                        }
+                    }
+                    const resp = await apiRequest('/api/register', {method: 'POST', body: formData});
+                    const roleLabel = role === 'developer' ? 'Student Developer' : 'Buyer';
+                    const createdMsg = resp.message || 'Account created! Check your email to verify.';
+                    showToast(createdMsg);
+                    toggleAuthMode(true, true);
+                    showAuthStatusBanner(
+                        `${roleLabel} Account Created Successfully!`,
+                        `${createdMsg} Your credentials above are ready—log in as soon as your email is verified.`,
+                        'success'
+                    );
+                } finally {
+                    submitBtn.disabled = false;
+                    submitBtn.innerText = isLogin ? 'Login' : origText;
+                }
             } catch(error) {
-                if(error.message === 'needs_email') return showToast('Verify the link sent to your email before logging in.', 'error');
+                if(error.message === 'choose_role') {
+                    document.getElementById('role-picker-banner')?.classList.remove('hidden');
+                    return;
+                }
+                if(error.message === 'needs_email') {
+                    showAuthStatusBanner('Email Verification Required', 'Verify the link sent to your email before logging in.', 'error');
+                    return showToast('Verify the link sent to your email before logging in.', 'error');
+                }
+                showAuthStatusBanner('Could Not Complete Request', error.message || 'Please check your details and try again.', 'error');
                 reportRequestError(error);
             }
         };
@@ -575,7 +706,11 @@
                 if(!res.ok) throw new Error("Session expired"); currentUser=await res.json();
                 
                 const badge = document.getElementById('user-badge');
-                if(badge) { badge.innerText=currentUser.isAdmin?'Admin':(currentUser.role==='buyer'?'Buyer':'Student Dev (<18)'); badge.classList.remove('hidden'); }
+                if(badge) {
+                    const minorTag = currentUser.requiresMinorVerification ? ' (<18)' : '';
+                    badge.innerText=currentUser.isAdmin?'Admin':(currentUser.role==='buyer'?`Buyer${minorTag}`:'Student Dev (<18)');
+                    badge.classList.remove('hidden');
+                }
                 
                 if(currentUser.role==='developer'){ 
                     const pendBal = document.getElementById('payments-pending-balance');
@@ -591,7 +726,7 @@
                 } else { 
                     document.getElementById('dashboard-view')?.classList.remove('hidden'); 
                     if (currentUser.isRejected) document.getElementById('rejection-banner')?.classList.remove('hidden');
-                    else if (!currentUser.isVerified && currentUser.role === 'developer') {
+                    else if (!currentUser.isVerified && currentUser.requiresMinorVerification) {
                         document.getElementById('verification-banner')?.classList.remove('hidden');
                         const statusParts = [
                             `Parent Approval: ${currentUser.is_parent_verified ? '✅ Done' : '⏳ Pending'}`,
@@ -698,17 +833,23 @@
             document.getElementById('edit-phone').value = currentUser.phone; document.getElementById('edit-dob').value = currentUser.dob || ''; 
             document.getElementById('edit-upi').value = currentUser.upiId || currentUser.parent_upi_id || '';
             document.getElementById('edit-current-pass').value = ''; document.getElementById('edit-new-pass').value = '';
-            if(currentUser.role === 'developer') { document.getElementById('edit-dev-fields')?.classList.remove('hidden'); document.getElementById('edit-school').value = currentUser.schoolName || ''; document.getElementById('edit-grade').value = currentUser.gradeOrYear || ''; }
-            else { document.getElementById('edit-dev-fields')?.classList.add('hidden'); }
+            if(currentUser.requiresMinorVerification) {
+                document.getElementById('edit-dev-fields')?.classList.remove('hidden');
+                document.getElementById('edit-school').value = currentUser.schoolName || '';
+                document.getElementById('edit-grade').value = currentUser.gradeOrYear || '';
+            } else {
+                document.getElementById('edit-dev-fields')?.classList.add('hidden');
+            }
+            document.getElementById('edit-upi-fields')?.classList.toggle('hidden', currentUser.role !== 'developer');
         }
         
         document.getElementById('edit-profile-form')?.addEventListener('submit', async (e) => {
             e.preventDefault(); const fd = new FormData(); ['name', 'email', 'phone', 'dob'].forEach(id => fd.append(id, document.getElementById(`edit-${id}`).value));
-            if(currentUser.role === 'developer') { ['school', 'grade'].forEach(id => fd.append(id==='school'?'schoolName':'gradeOrYear', document.getElementById(`edit-${id}`).value)); if(document.getElementById('edit-idCard').files[0]) fd.append('idCard', document.getElementById('edit-idCard').files[0]); }
+            if(currentUser.requiresMinorVerification) { ['school', 'grade'].forEach(id => fd.append(id==='school'?'schoolName':'gradeOrYear', document.getElementById(`edit-${id}`).value)); if(document.getElementById('edit-idCard').files[0]) fd.append('idCard', document.getElementById('edit-idCard').files[0]); }
             try {
                 const data = await apiRequest('/api/profile/edit', { method: 'POST', headers: { 'Authorization': `Bearer ${getToken()}` }, body: fd });
                 currentUser.email = document.getElementById('edit-email').value.trim().toLowerCase();
-                if(document.getElementById('edit-upi').value) {
+                if(currentUser.role === 'developer' && document.getElementById('edit-upi').value) {
                     await apiRequest('/api/profile/upi', { method: 'POST', headers: {'Content-Type':'application/json', 'Authorization': `Bearer ${getToken()}`}, body: JSON.stringify({upiId: document.getElementById('edit-upi').value.trim()}) });
                 }
                 if(data.emailChanged) showToast('Profile updated. Verify the link sent to your new email.', 'success');
@@ -738,7 +879,12 @@
         }
 
         // JOBS
-        function openPostJobModal(){ document.getElementById('post-job-modal')?.classList.remove('hidden'); }
+        function openPostJobModal(){
+            if (currentUser && !currentUser.isVerified) {
+                return showToast('Parent email approval and admin School ID verification are required before posting projects.', 'error');
+            }
+            document.getElementById('post-job-modal')?.classList.remove('hidden');
+        }
         async function postJob(){ const t=document.getElementById('job-title').value.trim(), d=document.getElementById('job-desc').value.trim(), b=Number(document.getElementById('job-budget').value); if(!t||!d||!Number.isSafeInteger(b)||b<=0) return showToast('Enter a title, description, and positive whole-number budget.','error'); try { await apiRequest('/api/jobs',{method:'POST',headers:Object.assign({'Authorization':`Bearer ${getToken()}`}, apiHeaders),body:JSON.stringify({title:t,description:d,budget:b})}); showToast('Project published!'); closeModals(); ['job-title','job-desc','job-budget'].forEach(i=>document.getElementById(i).value=''); await loadMyJobs(); switchUserTab('overview'); } catch(error) { reportRequestError(error); } }
         async function deleteJob(id) { customConfirm("Delete Project?", "Are you sure you want to delete this open project?", async () => { try { await apiRequest(`/api/jobs/${Number(id)}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${getToken()}` } }); showToast('Project deleted.'); await loadMyJobs(); switchUserTab('overview'); } catch(error) { reportRequestError(error); } }); }
         function getStatusColor(s){ const c={'open':'bg-slate-700/50 text-slate-300','awaiting_payment':'bg-yellow-900/50 text-yellow-400 border border-yellow-700/50','in_progress':'bg-blue-900/50 text-blue-300','in_review':'bg-purple-900/50 text-purple-300','completed':'bg-green-900/50 text-green-400'}; return c[s]||'bg-slate-700 text-slate-300'; }
@@ -955,12 +1101,12 @@
             if(pendList) pendList.innerHTML=pend.length===0?`<tr><td colspan="4" class="p-4 text-center text-slate-500">No pending under-18 School ID approvals.</td></tr>`:pend.map(u=>`
             <tr>
                 <td class="p-4 text-white">
-                    <p class="font-bold text-blue-400">${escapeHtml(u.name)} ${u.isReverify?'<span class="text-xs bg-yellow-500 px-1 rounded text-black">ID Updated</span>':''}</p>
+                    <p class="font-bold text-blue-400">${escapeHtml(u.name)} <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-700 text-slate-200 uppercase ml-1">${escapeHtml(u.role)}</span> ${u.isReverify?'<span class="text-xs bg-yellow-500 px-1 rounded text-black">ID Updated</span>':''}</p>
                     <p class="text-xs text-slate-400">DOB: ${escapeHtml(u.dob || 'N/A')} (Age: ${u.age ?? '?'})</p>
                     <p class="text-xs text-slate-400">Phone: ${escapeHtml(u.phone || 'N/A')}</p>
                 </td>
                 <td class="p-4 text-slate-300">
-                    <p>${escapeHtml(u.gradeOrYear)} @ ${escapeHtml(u.schoolName)}</p>
+                    <p>${escapeHtml(u.gradeOrYear || '')} @ ${escapeHtml(u.schoolName || '')}</p>
                     <p class="text-xs text-slate-400 mt-1">Student: ${escapeHtml(u.email)}</p>
                     <p class="text-xs mt-1 ${u.is_parent_verified ? 'text-green-400' : 'text-yellow-400'}">Parent (${escapeHtml(u.parent_name || 'N/A')}): ${u.is_parent_verified ? '✅ Approved' : '⏳ Pending Email'}</p>
                 </td>
@@ -977,7 +1123,7 @@
             
             const users=await apiRequest('/api/admin/users',{headers:{'Authorization':`Bearer ${getToken()}`}});
             const userList = document.getElementById('admin-users-list');
-            if(userList) userList.innerHTML=users.length===0?`<tr><td colspan="4" class="p-4 text-center text-slate-500">No users.</td></tr>`:users.map(u=>`<tr><td class="p-4 text-white"><p class="font-bold">${escapeHtml(u.name)} <span class="text-xs text-slate-400">(Age ${u.age ?? '?'})</span></p><span class="text-xs px-2 py-1 bg-slate-700 rounded uppercase">${escapeHtml(u.role)}</span></td><td class="p-4 text-sm text-slate-300"><p>${escapeHtml(u.email)} ${u.isEmailVerified?'✅':'❌'}</p><p class="text-xs text-slate-400">Ph: ${escapeHtml(u.phone || 'N/A')}</p>${u.role==='developer'?`<p class="text-xs text-slate-400">Parent: ${u.is_parent_verified?'✅':'⏳'} | ID: ${u.isAdminApproved?'✅':'⏳'}</p>`:''}</td><td class="p-4 text-slate-300 font-mono text-xs">${escapeHtml(u.upiId||'Not Set')}</td><td class="p-4"><button onclick="adminDeleteUser(${Number(u.id)})" class="text-red-400 hover:underline">Delete</button></td></tr>`).join('');
+            if(userList) userList.innerHTML=users.length===0?`<tr><td colspan="4" class="p-4 text-center text-slate-500">No users.</td></tr>`:users.map(u=>`<tr><td class="p-4 text-white"><p class="font-bold">${escapeHtml(u.name)} <span class="text-xs text-slate-400">(Age ${u.age ?? '?'})</span></p><span class="text-xs px-2 py-1 bg-slate-700 rounded uppercase">${escapeHtml(u.role)}</span></td><td class="p-4 text-sm text-slate-300"><p>${escapeHtml(u.email)} ${u.isEmailVerified?'✅':'❌'}</p><p class="text-xs text-slate-400">Ph: ${escapeHtml(u.phone || 'N/A')}</p>${(u.role==='developer' || (u.age !== null && u.age < 18))?`<p class="text-xs text-slate-400">Parent: ${u.is_parent_verified?'✅':'⏳'} | ID: ${u.isAdminApproved?'✅':'⏳'}</p>`:''}</td><td class="p-4 text-slate-300 font-mono text-xs">${escapeHtml(u.upiId||'Not Set')}</td><td class="p-4"><button onclick="adminDeleteUser(${Number(u.id)})" class="text-red-400 hover:underline">Delete</button></td></tr>`).join('');
 
             const bank=await apiRequest('/api/admin/banking',{headers:{'Authorization':`Bearer ${getToken()}`}});
             const vol = document.getElementById('admin-vol'); if(vol) vol.innerText = `₹${bank.volume}`; 
@@ -1001,7 +1147,7 @@
             if(repList) repList.innerHTML=reports.length===0?`<tr><td colspan="3" class="p-4 text-center text-slate-500">No reports.</td></tr>`:reports.map(r=>`<tr><td class="p-4"><p class="font-bold text-white">${escapeHtml(r.reportedName)}</p></td><td class="p-4 text-slate-300">By ${escapeHtml(r.reporterName)}: ${escapeHtml(r.reason)}</td><td class="p-4"><button onclick="adminDeleteUser(${Number(r.reportedUserId)})" class="bg-red-600 px-3 py-1 rounded text-white text-sm">Delete User</button></td></tr>`).join('');
         }
         
-        async function approveUser(id){ try { await apiRequest(`/api/admin/verify/${Number(id)}`,{method:'POST',headers:Object.assign({'Authorization':`Bearer ${getToken()}`}, apiHeaders)}); showToast('Student ID Approved!'); await loadAdminData(); } catch(error) { reportRequestError(error); } }
+        async function approveUser(id){ try { await apiRequest(`/api/admin/verify/${Number(id)}`,{method:'POST',headers:Object.assign({'Authorization':`Bearer ${getToken()}`}, apiHeaders)}); showToast('School ID Approved!'); await loadAdminData(); } catch(error) { reportRequestError(error); } }
         async function rejectUser(id){ try { await apiRequest(`/api/admin/reject/${Number(id)}`,{method:'POST',headers:Object.assign({'Authorization':`Bearer ${getToken()}`}, apiHeaders)}); showToast('ID card rejected.'); await loadAdminData(); } catch(error) { reportRequestError(error); } }
         async function adminDeleteUser(id){ customConfirm("Delete User?", "Are you sure? This deletes them permanently.", async () => { try { await apiRequest(`/api/admin/users/${Number(id)}`,{method:'DELETE',headers:{'Authorization':`Bearer ${getToken()}`}}); showToast('User deleted.'); await loadAdminData(); } catch(error) { reportRequestError(error); } }); }
         async function confirmFunding(id) {

@@ -189,10 +189,14 @@ async function initializeDatabase() {
     followsCol = db.collection('follows');
     countersCol = db.collection('counters');
 
+    // Drop legacy single-field unique indexes on email/phone if present so one email/phone can hold 1 developer + 1 buyer account
+    await usersCol.dropIndex('email_1').catch(() => {});
+    await usersCol.dropIndex('phone_1').catch(() => {});
+
     await Promise.all([
         usersCol.createIndex({ id: 1 }, { unique: true }),
-        usersCol.createIndex({ email: 1 }, { unique: true }),
-        usersCol.createIndex({ phone: 1 }, { unique: true }),
+        usersCol.createIndex({ email: 1, role: 1 }, { unique: true }),
+        usersCol.createIndex({ phone: 1, role: 1 }, { unique: true }),
         usersCol.createIndex({ verificationToken: 1 }, { sparse: true }),
         usersCol.createIndex({ parentApprovalToken: 1 }, { sparse: true }),
         usersCol.createIndex({ resetToken: 1 }, { sparse: true }),
@@ -216,10 +220,10 @@ async function initializeDatabase() {
         }
         const adminEmail = process.env.ADMIN_EMAIL.trim().toLowerCase();
         const hash = await bcrypt.hash(process.env.ADMIN_PASSWORD, 12);
-        const existingAdmin = await usersCol.findOne({ email: adminEmail });
+        const existingAdmin = await usersCol.findOne({ email: adminEmail, role: 'admin' });
         if (existingAdmin) {
             await usersCol.updateOne(
-                { email: adminEmail },
+                { id: existingAdmin.id },
                 { $set: { password: hash, isAdmin: 1, isVerified: 1, isEmailVerified: 1, isPhoneVerified: 1, isAdminApproved: 1 } }
             );
         } else {
@@ -275,6 +279,10 @@ function escapeHtml(value) {
     })[char]);
 }
 
+function requiresMinorVerification(role, age) {
+    return role === 'developer' || (role === 'buyer' && age !== null && age < 18);
+}
+
 // --- AUTH & REGISTRATION ROUTE ---
 app.post('/api/register', upload.single('idCard'), async (req, res, next) => {
     let storedIdRef = null;
@@ -296,18 +304,28 @@ app.post('/api/register', upload.single('idCard'), async (req, res, next) => {
         if (role === 'developer' && age >= 18) {
             return res.status(400).json({ error: 'TechnoDev developers must be under 18 years old. Users 18+ can register as a Buyer.' });
         }
-        if (role === 'developer') {
+
+        const isMinorAccount = requiresMinorVerification(role, age);
+        const isDev = role === 'developer';
+
+        if (isMinorAccount) {
             if (!schoolName?.trim() || !gradeOrYear?.trim()) {
-                return res.status(400).json({ error: 'School name and class/grade are required for student developers.' });
+                return res.status(400).json({ error: 'School name and class/grade are required for under-18 accounts.' });
             }
             if (!req.file) {
                 return res.status(400).json({ error: 'Upload your School ID card for admin verification.' });
             }
-            if (!parent_name?.trim() || !parent_email?.trim() || !isValidUpi(parent_upi_id)) {
-                return res.status(400).json({ error: 'Parent name, parent email, and a valid parent UPI ID are required.' });
+            if (!parent_name?.trim() || !parent_email?.trim()) {
+                return res.status(400).json({ error: 'Parent name and parent email are required for under-18 accounts.' });
+            }
+            if (isDev && !isValidUpi(parent_upi_id)) {
+                return res.status(400).json({ error: 'A valid parent payout UPI ID is required for student developers.' });
+            }
+            if (parent_upi_id?.trim() && !isValidUpi(parent_upi_id)) {
+                return res.status(400).json({ error: 'Enter a valid UPI ID or leave it blank.' });
             }
             if (parent_email.trim().toLowerCase() === email.trim().toLowerCase()) {
-                return res.status(400).json({ error: 'Parent email must be different from the student email.' });
+                return res.status(400).json({ error: 'Student email and parent email cannot be the same. Please enter a different parent email address.' });
             }
         }
         if (!transporter) {
@@ -315,9 +333,15 @@ app.post('/api/register', upload.single('idCard'), async (req, res, next) => {
         }
 
         const normalizedEmail = email.trim().toLowerCase();
-        const existing = await usersCol.findOne({ $or: [{ email: normalizedEmail }, { phone }] });
-        if (existing) {
-            return res.status(400).json({ error: 'Email or phone number already exists.' });
+        // Allow one email & phone to hold at most ONE developer account and ONE buyer account
+        const existingSameRole = await usersCol.findOne({
+            role,
+            $or: [{ email: normalizedEmail }, { phone }]
+        });
+        if (existingSameRole) {
+            return res.status(400).json({
+                error: `A ${role === 'developer' ? 'Student Developer' : 'Buyer'} account already exists with this email or phone number. You can still use this email for a ${role === 'developer' ? 'Buyer' : 'Student Developer'} account or log in.`
+            });
         }
 
         if (req.file) {
@@ -326,11 +350,10 @@ app.post('/api/register', upload.single('idCard'), async (req, res, next) => {
 
         const hash = await bcrypt.hash(password, 12);
         const verificationToken = crypto.randomBytes(32).toString('hex');
-        const isDev = role === 'developer';
-        const parentApprovalToken = isDev ? crypto.randomBytes(32).toString('hex') : null;
-        const parentApprovalTokenExpiry = isDev ? Date.now() + 7 * 24 * 60 * 60 * 1000 : null;
-        const finalSchool = role === 'buyer' ? (schoolName?.trim() || 'Independent Client') : schoolName.trim();
-        const isVerified = role === 'buyer' ? 1 : 0;
+        const parentApprovalToken = isMinorAccount ? crypto.randomBytes(32).toString('hex') : null;
+        const parentApprovalTokenExpiry = isMinorAccount ? Date.now() + 7 * 24 * 60 * 60 * 1000 : null;
+        const finalSchool = !isMinorAccount ? (schoolName?.trim() || 'Independent Client') : schoolName.trim();
+        const isVerified = isMinorAccount ? 0 : 1;
         const userId = await nextSequence('users');
 
         await usersCol.insertOne({
@@ -342,7 +365,7 @@ app.post('/api/register', upload.single('idCard'), async (req, res, next) => {
             role,
             dob,
             schoolName: finalSchool,
-            gradeOrYear: gradeOrYear?.trim() || null,
+            gradeOrYear: isMinorAccount ? gradeOrYear.trim() : null,
             idCardUrl: storedIdRef,
             upiId: null,
             walletBalance: 0,
@@ -355,31 +378,35 @@ app.post('/api/register', upload.single('idCard'), async (req, res, next) => {
             isReverify: 0,
             isRejected: 0,
             isAdmin: 0,
-            isAdminApproved: role === 'buyer' ? 1 : 0,
-            parent_name: isDev ? parent_name.trim() : null,
-            parent_email: isDev ? parent_email.trim().toLowerCase() : null,
+            isAdminApproved: isMinorAccount ? 0 : 1,
+            parent_name: isMinorAccount ? parent_name.trim() : null,
+            parent_email: isMinorAccount ? parent_email.trim().toLowerCase() : null,
             parent_phone: null,
-            parent_upi_id: isDev ? parent_upi_id.trim() : null,
-            parent_verification_status: 'PENDING',
-            is_parent_verified: 0,
+            parent_upi_id: isMinorAccount && parent_upi_id?.trim() ? parent_upi_id.trim() : null,
+            parent_verification_status: isMinorAccount ? 'PENDING' : 'NOT_REQUIRED',
+            is_parent_verified: isMinorAccount ? 0 : 1,
             parentApprovalToken,
             parentApprovalTokenExpiry,
             createdAt: new Date().toISOString()
         });
 
         try {
+            const roleLabel = isDev ? 'Student Developer' : 'Buyer';
             const emailVerificationUrl = `${APP_BASE_URL}/api/verify-email/${verificationToken}`;
             await sendEmail({
                 to: normalizedEmail,
-                subject: 'Verify Your TechnoDev Account',
-                html: `<h3>Welcome to TechnoDev!</h3><p>Click <a href="${emailVerificationUrl}">here</a> to verify your email address.</p>`
+                subject: `Verify Your TechnoDev ${roleLabel} Account`,
+                html: `<h3>Welcome to TechnoDev!</h3><p>Click <a href="${emailVerificationUrl}">here</a> to verify your email address for your <b>${roleLabel}</b> account.</p>`
             });
             if (parentApprovalToken) {
                 const approvalUrl = `${APP_BASE_URL}/api/parent-approve/${parentApprovalToken}`;
+                const payoutClause = isDev
+                    ? ` All project payouts will be sent strictly to the parent UPI ID (<b>${escapeHtml(parent_upi_id.trim())}</b>) provided during registration.`
+                    : ' Please review and approve their account so they can post and fund projects safely.';
                 await sendEmail({
                     to: parent_email.trim(),
-                    subject: "Approve Your Child's TechnoDev Student Freelance Account",
-                    html: `<p>${escapeHtml(name)} has registered as an under-18 student developer on TechnoDev.</p><p><a href="${approvalUrl}">Review and approve the account</a>. All project payouts will be sent strictly to the parent UPI ID (<b>${escapeHtml(parent_upi_id.trim())}</b>) provided during registration.</p>`
+                    subject: `Approve Your Child's TechnoDev ${roleLabel} Account`,
+                    html: `<p>${escapeHtml(name)} has registered an under-18 <b>${roleLabel}</b> account on TechnoDev.</p><p><a href="${approvalUrl}">Review and approve the account</a>.${payoutClause}</p>`
                 });
             }
         } catch (error) {
@@ -391,20 +418,22 @@ app.post('/api/register', upload.single('idCard'), async (req, res, next) => {
 
         res.json({
             success: true,
-            message: isDev
-                ? 'Account created! Verify your email, ask your parent to approve via email, and wait for admin School ID approval.'
-                : 'Account created! Check your email to verify your account.'
+            requiresMinorVerification: isMinorAccount,
+            role,
+            message: isMinorAccount
+                ? `Account created! Verify your email, ask your parent (${parent_email.trim()}) to approve via email, and wait for admin School ID approval.`
+                : 'Account created! Check your email to verify your account before logging in.'
         });
     } catch (error) {
         if (storedIdRef) await removeStoredFile(storedIdRef);
-        if (error.code === 11000) return res.status(400).json({ error: 'Email or phone number already exists.' });
+        if (error.code === 11000) return res.status(400).json({ error: 'An account for this role already exists with this email or phone number.' });
         next(error);
     }
 });
 
 app.get('/api/parent-approve/:token', (req, res) => {
     if (!/^[a-f0-9]{64}$/.test(req.params.token)) return res.status(400).send('Invalid or expired approval link.');
-    res.type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Parent Approval - TechnoDev</title><body style="font-family:sans-serif;max-width:480px;margin:40px auto;padding:20px;"><h1>Parent Approval</h1><p>Confirm that you approve your child's under-18 student developer account on TechnoDev and confirm that payouts go to your UPI ID.</p><form method="post" action="/api/parent-approve"><input type="hidden" name="token" value="${escapeHtml(req.params.token)}"><button type="submit" style="padding:12px 20px;background:#2563eb;color:#fff;border:none;border-radius:8px;font-weight:bold;cursor:pointer;">Approve Student Account</button></form></body></html>`);
+    res.type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Parent Approval - TechnoDev</title><body style="font-family:sans-serif;max-width:480px;margin:40px auto;padding:20px;"><h1>Parent Approval</h1><p>Confirm that you approve your child's under-18 account on TechnoDev.</p><form method="post" action="/api/parent-approve"><input type="hidden" name="token" value="${escapeHtml(req.params.token)}"><button type="submit" style="padding:12px 20px;background:#2563eb;color:#fff;border:none;border-radius:8px;font-weight:bold;cursor:pointer;">Approve Account</button></form></body></html>`);
 });
 
 app.post('/api/parent-approve', async (req, res, next) => {
@@ -412,7 +441,6 @@ app.post('/api/parent-approve', async (req, res, next) => {
         const user = await usersCol.findOne({
             parentApprovalToken: req.body.token,
             parentApprovalTokenExpiry: { $gt: Date.now() },
-            role: 'developer',
             parent_email: { $ne: null }
         });
         if (!user) return res.status(400).send('Invalid or expired approval link.');
@@ -430,7 +458,7 @@ app.post('/api/parent-approve', async (req, res, next) => {
                 }
             }
         );
-        res.send('<h1>Parent Approval Recorded</h1><p>Thank you. Once the student verifies their email and an admin approves their School ID, they can start bidding on projects.</p>');
+        res.send('<h1>Parent Approval Recorded</h1><p>Thank you. Once the student verifies their email and an admin approves their School ID, the account is ready to use.</p>');
     } catch (error) {
         next(error);
     }
@@ -441,7 +469,8 @@ app.get('/api/verify-email/:token', async (req, res, next) => {
         const user = await usersCol.findOne({ verificationToken: req.params.token });
         if (!user) return res.status(400).send('Invalid or expired verification link.');
 
-        const isVerified = (user.role === 'buyer' || (user.role === 'developer' && user.is_parent_verified === 1 && user.isAdminApproved === 1))
+        const isMinor = requiresMinorVerification(user.role, calculateAge(user.dob));
+        const isVerified = (!isMinor || (user.is_parent_verified === 1 && user.isAdminApproved === 1))
             ? 1
             : user.isVerified;
         await usersCol.updateOne(
@@ -456,10 +485,35 @@ app.get('/api/verify-email/:token', async (req, res, next) => {
 
 app.post('/api/login', async (req, res, next) => {
     try {
-        const user = await usersCol.findOne({ email: req.body.email?.trim().toLowerCase() });
-        if (!user || !(await bcrypt.compare(req.body.password || '', user.password))) {
+        const email = req.body.email?.trim().toLowerCase();
+        const password = req.body.password || '';
+        const preferredRole = req.body.role;
+        if (!email || !password) return res.status(400).json({ error: 'Invalid credentials.' });
+
+        const matchingUsers = await usersCol.find({ email }).toArray();
+        const validAccounts = [];
+        for (const candidate of matchingUsers) {
+            if (await bcrypt.compare(password, candidate.password)) {
+                validAccounts.push(candidate);
+            }
+        }
+        if (!validAccounts.length) {
             return res.status(400).json({ error: 'Invalid credentials.' });
         }
+
+        let user = validAccounts[0];
+        if (validAccounts.length > 1) {
+            if (preferredRole && ['developer', 'buyer', 'admin'].includes(preferredRole)) {
+                const chosen = validAccounts.find((u) => u.role === preferredRole);
+                if (chosen) user = chosen;
+            } else {
+                return res.status(409).json({
+                    error: 'choose_role',
+                    roles: validAccounts.map((u) => u.role)
+                });
+            }
+        }
+
         if (!user.isEmailVerified) return res.status(403).json({ error: 'needs_email' });
         res.json({ token: jwt.sign({ id: user.id, role: user.role, isAdmin: user.isAdmin, isVerified: user.isVerified }, JWT_SECRET, { expiresIn: '7d' }) });
     } catch (error) {
@@ -474,7 +528,7 @@ app.post('/api/forgot-password', async (req, res, next) => {
         }
         const resetToken = crypto.randomBytes(32).toString('hex');
         const targetEmail = req.body.email.trim().toLowerCase();
-        const result = await usersCol.updateOne(
+        const result = await usersCol.updateMany(
             { email: targetEmail },
             { $set: { resetToken, resetTokenExpiry: Date.now() + 3600000 } }
         );
@@ -483,10 +537,10 @@ app.post('/api/forgot-password', async (req, res, next) => {
                 await sendEmail({
                     to: targetEmail,
                     subject: 'Reset Your Password',
-                    html: `<p>A password reset was requested for your TechnoDev account.</p><p><a href="${APP_BASE_URL}/?resetToken=${resetToken}">Reset your password</a>. This link expires in one hour.</p>`
+                    html: `<p>A password reset was requested for your TechnoDev account(s).</p><p><a href="${APP_BASE_URL}/?resetToken=${resetToken}">Reset your password</a>. This link expires in one hour.</p>`
                 });
             } catch (error) {
-                await usersCol.updateOne({ resetToken }, { $set: { resetToken: null, resetTokenExpiry: null } });
+                await usersCol.updateMany({ resetToken }, { $set: { resetToken: null, resetTokenExpiry: null } });
                 throw error;
             }
         }
@@ -503,7 +557,7 @@ app.post('/api/reset-password', async (req, res, next) => {
             return res.status(400).json({ error: 'Use a valid reset link and a password of at least 8 characters.' });
         }
         const hash = await bcrypt.hash(req.body.newPassword, 12);
-        const result = await usersCol.updateOne(
+        const result = await usersCol.updateMany(
             { resetToken: req.body.token, resetTokenExpiry: { $gt: Date.now() } },
             { $set: { password: hash, resetToken: null, resetTokenExpiry: null } }
         );
@@ -536,20 +590,22 @@ app.post('/api/profile/edit', authenticate, upload.single('idCard'), async (req,
 
         const duplicate = await usersCol.findOne({
             id: { $ne: req.user.id },
+            role: user.role,
             $or: [{ email: normalizedEmail }, { phone }]
         });
         if (duplicate) {
-            return res.status(400).json({ error: 'Email or phone number is already in use.' });
+            return res.status(400).json({ error: `Another ${user.role} account already uses this email or phone number.` });
         }
 
         if (req.file) {
             newlyUploadedRef = await storeIdCardFile(req.file);
         }
 
+        const isMinor = requiresMinorVerification(user.role, calculateAge(user.dob));
         const verificationToken = emailChanged ? crypto.randomBytes(32).toString('hex') : null;
         const oldIdCard = user.idCardUrl;
         const idCardUrl = newlyUploadedRef || user.idCardUrl;
-        const needsReverify = user.role === 'developer' && (schoolName !== user.schoolName || Boolean(newlyUploadedRef));
+        const needsReverify = isMinor && (schoolName !== user.schoolName || Boolean(newlyUploadedRef));
         const isVerified = needsReverify ? 0 : user.isVerified;
         const isAdminApproved = needsReverify ? 0 : user.isAdminApproved;
 
@@ -586,7 +642,7 @@ app.post('/api/profile/edit', authenticate, upload.single('idCard'), async (req,
         res.json({ success: true, emailChanged, reverify: needsReverify });
     } catch (error) {
         if (newlyUploadedRef) await removeStoredFile(newlyUploadedRef);
-        if (error.code === 11000) return res.status(400).json({ error: 'Email or phone number is already in use.' });
+        if (error.code === 11000) return res.status(400).json({ error: 'Email or phone number is already in use for this role.' });
         next(error);
     }
 });
@@ -684,6 +740,7 @@ app.get('/api/me', authenticate, async (req, res, next) => {
         }
 
         user.age = calculateAge(user.dob);
+        user.requiresMinorVerification = requiresMinorVerification(user.role, user.age);
         user.upiId = user.upiId || user.parent_upi_id;
         res.json({
             ...user,
@@ -852,6 +909,10 @@ app.post('/api/jobs', authenticate, async (req, res, next) => {
         const description = req.body.description?.trim();
         const budget = Number(req.body.budget);
         if (req.user.role !== 'buyer') return res.status(403).json({ error: 'Only buyers can post projects.' });
+        const buyer = await usersCol.findOne({ id: req.user.id, role: 'buyer' });
+        if (!buyer?.isVerified) {
+            return res.status(403).json({ error: 'Under-18 buyer accounts require parent email approval and admin School ID verification before posting projects.' });
+        }
         if (!title || title.length > 120 || !description || description.length > 5000 || !Number.isSafeInteger(budget) || budget <= 0) {
             return res.status(400).json({ error: 'Enter a title, description, and positive whole-number budget.' });
         }
@@ -1014,6 +1075,10 @@ app.get('/api/jobs/:id/bids', authenticate, async (req, res, next) => {
 app.post('/api/bids/:id/accept', authenticate, async (req, res, next) => {
     try {
         if (req.user.role !== 'buyer') return res.status(403).json({ error: 'Only buyers can accept bids.' });
+        const buyer = await usersCol.findOne({ id: req.user.id, role: 'buyer' });
+        if (!buyer?.isVerified) {
+            return res.status(403).json({ error: 'Under-18 buyer accounts require parent approval and admin School ID verification before hiring.' });
+        }
         const bidId = parseIntId(req.params.id);
         const bid = bidId ? await bidsCol.findOne({ id: bidId }) : null;
         if (!bid) return res.status(400).json({ error: 'This bid is no longer available.' });
@@ -1226,12 +1291,12 @@ app.get('/api/admin/id-card/:userId', authenticate, requireAdmin, async (req, re
     }
 });
 
-// Admin queue for under-18 student ID verification
+// Admin queue for under-18 student ID verification (both under-18 developers & under-18 buyers)
 app.get('/api/admin/pending', authenticate, requireAdmin, async (req, res, next) => {
     try {
         const rows = await usersCol.find(
-            { role: 'developer', isAdminApproved: { $ne: 1 }, isRejected: { $ne: 1 } },
-            { projection: { _id: 0, id: 1, name: 1, email: 1, phone: 1, dob: 1, schoolName: 1, gradeOrYear: 1, idCardUrl: 1, isReverify: 1, is_parent_verified: 1, parent_name: 1, parent_email: 1 } }
+            { role: { $in: ['developer', 'buyer'] }, isAdminApproved: { $ne: 1 }, isRejected: { $ne: 1 } },
+            { projection: { _id: 0, id: 1, name: 1, email: 1, phone: 1, role: 1, dob: 1, schoolName: 1, gradeOrYear: 1, idCardUrl: 1, isReverify: 1, is_parent_verified: 1, parent_name: 1, parent_email: 1 } }
         ).toArray();
         res.json(rows.map((r) => ({ ...r, hasIdCard: Boolean(r.idCardUrl), age: calculateAge(r.dob) })));
     } catch (error) {
@@ -1242,10 +1307,10 @@ app.get('/api/admin/pending', authenticate, requireAdmin, async (req, res, next)
 app.post('/api/admin/verify/:id', authenticate, requireAdmin, async (req, res, next) => {
     try {
         const userId = parseIntId(req.params.id);
-        const target = userId ? await usersCol.findOne({ id: userId, role: 'developer' }) : null;
-        if (!target) return res.status(404).json({ error: 'Student developer not found.' });
+        const target = userId ? await usersCol.findOne({ id: userId, role: { $in: ['developer', 'buyer'] } }) : null;
+        if (!target) return res.status(404).json({ error: 'Account not found.' });
         const age = calculateAge(target.dob);
-        if (age === null || age >= 18) {
+        if (target.role === 'developer' && (age === null || age >= 18)) {
             return res.status(400).json({ error: 'Cannot approve: user is 18 or older. Only under-18 students are allowed as developers.' });
         }
         const isVerified = target.isEmailVerified === 1 && target.is_parent_verified === 1 ? 1 : 0;
@@ -1263,7 +1328,7 @@ app.post('/api/admin/reject/:id', authenticate, requireAdmin, async (req, res, n
     try {
         const userId = parseIntId(req.params.id);
         const result = await usersCol.updateOne(
-            { id: userId, role: 'developer' },
+            { id: userId, role: { $in: ['developer', 'buyer'] } },
             { $set: { isRejected: 1, isVerified: 0, isAdminApproved: 0, isReverify: 0 } }
         );
         if (!result.modifiedCount) return res.status(400).json({ error: 'This account cannot be rejected from the admin queue.' });
