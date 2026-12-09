@@ -55,7 +55,7 @@
                 Build the Future. <br> <span class="gradient-text">Get Paid Safely.</span>
             </h1>
             <p class="text-lg text-slate-400 font-medium max-w-lg mx-auto lg:mx-0">
-                India's verified peer-to-peer marketplace connecting businesses and founders with talented under-18 student developers—backed by parent consent and School ID verification.
+                India's verified peer-to-peer marketplace connecting clients and founders with talented under-18 student developers—backed by parent consent and School ID verification.
             </p>
             <div class="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start pt-2">
                 <button onclick="toggleAuthMode(false)" class="bg-gradient-to-r from-blue-600 to-purple-600 text-white font-black px-10 py-4 rounded-full hover:shadow-[0_0_20px_rgba(59,130,246,0.6)] transition-all transform hover:scale-105">Sign Up</button>
@@ -89,7 +89,7 @@
         <!-- AUTH VIEW -->
         <div id="auth-view" class="max-w-md mx-auto glass-card p-8 rounded-3xl shadow-2xl hidden">
             <h2 class="text-3xl font-extrabold mb-2 text-center text-white" id="auth-title">Welcome Back</h2>
-            <p id="auth-subtitle" class="text-xs text-center text-slate-400 mb-6 hidden">Developers must be under 18 with School ID & Parent Consent. Buyers must be 18+.</p>
+            <p id="auth-subtitle" class="text-xs text-center text-slate-400 mb-6 hidden">Developers must be under 18 with School ID & Parent Consent. Buyers can be any age.</p>
             <form id="auth-form" class="space-y-4">
                 <input type="email" id="email" placeholder="Email Address" required class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500 transition-colors">
                 <input type="password" id="password" placeholder="Password (min 8 characters)" required class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500 transition-colors">
@@ -100,7 +100,7 @@
                     
                     <select id="role" onchange="updateRoleFields()" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl font-medium text-gray-300 outline-none focus:border-blue-500">
                         <option value="developer">💻 Student Developer (Strictly Under 18)</option>
-                        <option value="buyer">🎯 Client / Buyer (18 & Above)</option>
+                        <option value="buyer">🎯 Client / Buyer (Any Age)</option>
                     </select>
 
                     <div class="flex gap-4">
@@ -472,7 +472,7 @@
             ['name','phone','dob'].forEach(id => document.getElementById(id).required = registration);
             document.getElementById('dev-verification-fields').classList.toggle('hidden', !isDeveloper);
             document.getElementById('grade-container').classList.toggle('hidden', !isDeveloper);
-            document.getElementById('schoolName').placeholder = isDeveloper ? 'School Name (Required)' : 'Company / Organization (Optional)';
+            document.getElementById('schoolName').placeholder = isDeveloper ? 'School Name (Required)' : 'School / Company / Organization (Optional)';
             document.getElementById('schoolName').required = registration && isDeveloper;
             document.getElementById('gradeOrYear').required = registration && isDeveloper;
             document.getElementById('idCard').required = registration && isDeveloper;
@@ -545,7 +545,6 @@
                 const age = ageFromDate(document.getElementById('dob').value);
                 if(age === null) return showToast('Enter a valid date of birth.', 'error');
                 if(role === 'developer' && age >= 18) return showToast('Only under-18 students can register as a Developer.', 'error');
-                if(role === 'buyer' && age < 18) return showToast('Buyers must be 18 or older.', 'error');
                 if(document.getElementById('password').value.length < 8) return showToast('Password must be at least 8 characters.', 'error');
 
                 const formData = new FormData();
@@ -576,7 +575,7 @@
                 if(!res.ok) throw new Error("Session expired"); currentUser=await res.json();
                 
                 const badge = document.getElementById('user-badge');
-                if(badge) { badge.innerText=currentUser.isAdmin?'Admin':(currentUser.role==='buyer'?'Buyer (18+)':'Student Dev (<18)'); badge.classList.remove('hidden'); }
+                if(badge) { badge.innerText=currentUser.isAdmin?'Admin':(currentUser.role==='buyer'?'Buyer':'Student Dev (<18)'); badge.classList.remove('hidden'); }
                 
                 if(currentUser.role==='developer'){ 
                     const pendBal = document.getElementById('payments-pending-balance');

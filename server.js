@@ -294,10 +294,7 @@ app.post('/api/register', upload.single('idCard'), async (req, res, next) => {
             return res.status(400).json({ error: 'Enter a valid date of birth.' });
         }
         if (role === 'developer' && age >= 18) {
-            return res.status(400).json({ error: 'TechnoDev developers must be under 18 years old. Adults may register as a Buyer.' });
-        }
-        if (role === 'buyer' && age < 18) {
-            return res.status(400).json({ error: 'Buyers must be 18 or older. Under-18 students can register as a Developer.' });
+            return res.status(400).json({ error: 'TechnoDev developers must be under 18 years old. Users 18+ can register as a Buyer.' });
         }
         if (role === 'developer') {
             if (!schoolName?.trim() || !gradeOrYear?.trim()) {
