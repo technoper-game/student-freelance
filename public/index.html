@@ -29,19 +29,27 @@
     </div>
 
     <!-- NAVBAR -->
-    <nav class="bg-slate-900/80 backdrop-blur-md border-b border-white/10 px-6 py-4 flex justify-between items-center sticky top-0 z-40">
-        <div class="flex items-center space-x-3 cursor-pointer" onclick="location.reload()">
-            <span class="bg-gradient-to-r from-purple-500 to-blue-500 text-white font-black px-3 py-1.5 rounded-lg text-xl shadow-[0_0_15px_rgba(168,85,247,0.5)]">TD</span>
-            <div>
-                <h1 class="font-bold text-xl tracking-tight text-white hidden sm:block leading-none">TechnoDev</h1>
-                <span class="text-[10px] uppercase tracking-widest text-slate-400 font-bold hidden sm:block mt-1">Under-18 Student Freelance Hub</span>
+    <nav class="bg-slate-900/80 backdrop-blur-md border-b border-white/10 px-4 sm:px-6 py-4 flex justify-between items-center sticky top-0 z-40">
+        <div class="flex items-center space-x-3">
+            <!-- Mobile 3-dash Sidebar Toggle -->
+            <button id="mobile-sidebar-btn" onclick="toggleMobileSidebar()" aria-label="Toggle Menu" class="hidden md:hidden bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white p-2 rounded-lg transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+                </svg>
+            </button>
+            <div class="flex items-center space-x-3 cursor-pointer" onclick="location.reload()">
+                <span class="bg-gradient-to-r from-purple-500 to-blue-500 text-white font-black px-3 py-1.5 rounded-lg text-xl shadow-[0_0_15px_rgba(168,85,247,0.5)]">TD</span>
+                <div>
+                    <h1 class="font-bold text-xl tracking-tight text-white hidden sm:block leading-none">TechnoDev</h1>
+                    <span class="text-[10px] uppercase tracking-widest text-slate-400 font-bold hidden sm:block mt-1">Under-18 Student Freelance Hub</span>
+                </div>
             </div>
         </div>
-        <div class="flex items-center space-x-3">
-            <span id="user-badge" class="hidden text-sm font-semibold px-3 py-1.5 rounded-full bg-blue-900/50 text-blue-300 border border-blue-700/50"></span>
-            <button id="nav-feedback-btn" onclick="openFeedbackModal()" class="hidden bg-slate-800 hover:bg-slate-700 border border-slate-700 text-gray-300 font-semibold py-1.5 px-4 rounded-full transition-all text-sm">Feedback</button>
-            <button id="nav-post-btn" onclick="openPostJobModal()" class="hidden bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white font-bold py-1.5 px-4 rounded-full shadow-[0_0_15px_rgba(59,130,246,0.4)] transition-all text-sm">+ Project</button>
-            <button id="logout-btn" onclick="logout()" class="hidden bg-slate-800 hover:bg-slate-700 border border-slate-700 text-red-400 font-semibold py-1.5 px-4 rounded-full transition-all text-sm">Logout</button>
+        <div class="flex items-center space-x-2 sm:space-x-3">
+            <span id="user-badge" class="hidden text-xs sm:text-sm font-semibold px-3 py-1.5 rounded-full bg-blue-900/50 text-blue-300 border border-blue-700/50"></span>
+            <button id="nav-feedback-btn" onclick="openFeedbackModal()" class="hidden bg-slate-800 hover:bg-slate-700 border border-slate-700 text-gray-300 font-semibold py-1.5 px-3 sm:px-4 rounded-full transition-all text-xs sm:text-sm">Feedback</button>
+            <button id="nav-post-btn" onclick="openPostJobModal()" class="hidden bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white font-bold py-1.5 px-3 sm:px-4 rounded-full shadow-[0_0_15px_rgba(59,130,246,0.4)] transition-all text-xs sm:text-sm">+ Project</button>
+            <button id="logout-btn" onclick="logout()" class="hidden bg-slate-800 hover:bg-slate-700 border border-slate-700 text-red-400 font-semibold py-1.5 px-3 sm:px-4 rounded-full transition-all text-xs sm:text-sm">Logout</button>
         </div>
     </nav>
 
@@ -84,7 +92,7 @@
     </div>
 
     <!-- MAIN APP CONTAINER -->
-    <div class="max-w-7xl mx-auto p-6">
+    <div class="max-w-7xl mx-auto p-4 sm:p-6">
         
         <!-- AUTH VIEW -->
         <div id="auth-view" class="max-w-md mx-auto glass-card p-8 rounded-3xl shadow-2xl hidden">
@@ -94,7 +102,7 @@
             <!-- Account Creation / Status Banner -->
             <div id="auth-status-banner" class="hidden mb-5 p-4 rounded-2xl border text-sm"></div>
 
-            <!-- Dual-Role Switcher Banner (shown when an email has both Developer & Buyer accounts on login) -->
+            <!-- Dual-Role Switcher Banner -->
             <div id="role-picker-banner" class="hidden mb-5 p-4 rounded-2xl bg-blue-950/70 border border-blue-500/50 text-sm space-y-3">
                 <p class="font-bold text-blue-300">This email has both a Developer and a Buyer account. Choose which account to log into:</p>
                 <div class="flex gap-2">
@@ -130,7 +138,7 @@
                         <input type="text" id="schoolName" placeholder="School Name" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500">
                     </div>
 
-                    <!-- Minor verification: School ID + Parent Consent (for all Developers AND under-18 Buyers) -->
+                    <!-- Minor verification -->
                     <div id="dev-verification-fields" class="space-y-4">
                         <div class="border-2 border-dashed border-purple-500/50 bg-purple-900/20 p-5 rounded-xl text-center">
                             <p class="text-sm font-semibold text-purple-300 mb-1">Upload School ID Card (Required for Under-18)</p>
@@ -163,20 +171,29 @@
         </div>
 
         <!-- USER DASHBOARD SIDEBAR STRUCTURE -->
-        <div id="dashboard-view" class="hidden w-full flex flex-col md:flex-row gap-6 animate-fade-up">
+        <div id="dashboard-view" class="hidden w-full flex flex-col md:flex-row gap-6 animate-fade-up relative">
             
-            <aside class="w-full md:w-64 glass-card rounded-2xl p-4 h-fit flex flex-col gap-2 shrink-0">
+            <!-- Mobile Sidebar Backdrop -->
+            <div id="mobile-sidebar-backdrop" onclick="closeMobileSidebar()" class="fixed inset-0 bg-black/70 z-40 hidden md:hidden backdrop-blur-sm"></div>
+
+            <!-- Collapsible Sidebar Drawer on Mobile / Fixed Card on Desktop -->
+            <aside id="user-sidebar" class="fixed md:static inset-y-0 left-0 z-50 w-72 md:w-64 bg-slate-900/95 md:bg-slate-800/70 backdrop-blur-xl border-r md:border border-white/10 md:rounded-2xl p-4 h-full md:h-fit flex flex-col gap-2 shrink-0 transform -translate-x-full md:translate-x-0 transition-transform duration-200 overflow-y-auto">
+                <div class="flex items-center justify-between pb-3 mb-2 border-b border-slate-700/60 md:hidden">
+                    <span class="font-black text-white tracking-tight">Navigation</span>
+                    <button onclick="closeMobileSidebar()" class="text-slate-400 hover:text-white text-xl font-bold px-2">&times;</button>
+                </div>
                 <button onclick="switchUserTab('overview')" id="btn-tab-overview" class="user-tab-btn tab-active text-left px-4 py-3 rounded-lg text-slate-300 transition-all hover:bg-slate-800">📊 Overview</button>
                 <button onclick="switchUserTab('jobs')" id="btn-tab-jobs" class="user-tab-btn text-left px-4 py-3 rounded-lg text-slate-300 transition-all hover:bg-slate-800">💼 Jobs & Projects</button>
                 <button onclick="switchUserTab('proposals')" id="btn-tab-proposals" class="user-tab-btn hidden text-left px-4 py-3 rounded-lg text-slate-300 transition-all hover:bg-slate-800">📝 Proposals Sent</button>
                 <button onclick="switchUserTab('workspace')" id="btn-tab-workspace" class="user-tab-btn text-left px-4 py-3 rounded-lg text-slate-300 transition-all hover:bg-slate-800">🚀 Workspace</button>
+                <button onclick="switchUserTab('announcements')" id="btn-tab-announcements" class="user-tab-btn text-left px-4 py-3 rounded-lg text-slate-300 transition-all hover:bg-slate-800">📢 Announcements</button>
                 <button onclick="switchUserTab('users')" id="btn-tab-users" class="user-tab-btn text-left px-4 py-3 rounded-lg text-slate-300 transition-all hover:bg-slate-800">👥 Users</button>
                 <button onclick="switchUserTab('profile')" id="btn-tab-profile" class="user-tab-btn text-left px-4 py-3 rounded-lg text-slate-300 transition-all hover:bg-slate-800">👤 My Profile</button>
                 <button onclick="switchUserTab('payments')" id="btn-tab-payments" class="user-tab-btn text-left px-4 py-3 rounded-lg text-slate-300 transition-all hover:bg-slate-800">💳 Payments</button>
                 <button onclick="switchUserTab('settings')" id="btn-tab-settings" class="user-tab-btn text-left px-4 py-3 rounded-lg text-slate-300 transition-all hover:bg-slate-800">⚙️ Settings</button>
             </aside>
 
-            <div class="flex-1 w-full relative">
+            <div class="flex-1 w-full relative min-w-0">
                 
                 <div id="verification-banner" class="bg-gradient-to-r from-yellow-600 to-amber-600 text-white p-4 rounded-xl shadow-md hidden flex items-center justify-between mb-6">
                     <div>
@@ -189,20 +206,56 @@
                     <div><p class="font-black text-lg">❌ School ID Rejected</p><p class="text-sm font-medium">Your under-18 School ID verification was rejected. Upload a clear School ID in Settings.</p></div>
                 </div>
 
-                <!-- Tab 1: Overview Stats -->
-                <div id="user-tab-overview" class="user-tab-content space-y-6">
-                    <h2 class="text-3xl font-black text-white mb-6">Overview</h2>
-                    <div id="stats-container" class="grid grid-cols-1 md:grid-cols-3 gap-6"></div>
+                <!-- Tab 1: Overview Stats + Completed Projects -->
+                <div id="user-tab-overview" class="user-tab-content space-y-8">
+                    <div>
+                        <h2 class="text-3xl font-black text-white mb-6">Overview</h2>
+                        <div id="stats-container" class="grid grid-cols-1 md:grid-cols-3 gap-6"></div>
+                    </div>
+
+                    <div class="pt-6 border-t border-slate-800">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-xl font-black text-white">✅ Completed Projects</h3>
+                            <span id="overview-completed-count" class="text-xs font-bold px-3 py-1 rounded-full bg-green-900/40 text-green-300 border border-green-700/40">0 Completed</span>
+                        </div>
+                        <div id="overview-completed-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                    </div>
                 </div>
 
-                <!-- Tab 2: Jobs & Projects -->
+                <!-- Tab 2: Jobs & Projects (Split Ongoing vs Completed + Category Filter) -->
                 <div id="user-tab-jobs" class="user-tab-content hidden space-y-8">
                     <div>
-                        <h2 id="board-title" class="text-3xl font-black text-white mb-6">Your Projects</h2>
+                        <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+                            <h2 id="board-title" class="text-3xl font-black text-white">Ongoing Projects</h2>
+                            <button onclick="toggleCompletedJobsDrawer()" id="toggle-completed-jobs-btn" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-green-300 text-xs font-bold px-4 py-2 rounded-full transition">View Completed Projects (0)</button>
+                        </div>
                         <div id="job-board" class="grid grid-cols-1 md:grid-cols-2 gap-6"></div>
+
+                        <!-- Completed Projects Section -->
+                        <div id="completed-jobs-section" class="hidden mt-8 pt-6 border-t border-slate-800">
+                            <h3 class="text-xl font-bold text-green-400 mb-4">Completed Projects Archive</h3>
+                            <div id="completed-job-board" class="grid grid-cols-1 md:grid-cols-2 gap-6"></div>
+                        </div>
                     </div>
+
                     <div id="public-board-container" class="hidden">
-                        <h2 class="text-3xl font-black text-white mb-6 border-t border-slate-800 pt-8">Available Projects</h2>
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 border-t border-slate-800 pt-8">
+                            <h2 class="text-3xl font-black text-white">Available Projects</h2>
+                            <div class="flex flex-wrap gap-2">
+                                <select id="job-category-filter" onchange="renderFilteredPublicJobs()" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-blue-500">
+                                    <option value="ALL">All Categories</option>
+                                    <option value="Web Development">Web Development</option>
+                                    <option value="Mobile App">Mobile App</option>
+                                    <option value="Discord / Telegram Bot">Discord / Telegram Bot</option>
+                                    <option value="UI/UX & Graphic Design">UI/UX & Graphic Design</option>
+                                    <option value="Video Editing & 3D">Video Editing & 3D</option>
+                                    <option value="Python / Automation">Python / Automation</option>
+                                    <option value="Game Development">Game Development</option>
+                                    <option value="Other">Other</option>
+                                </select>
+                                <input type="text" id="job-search-input" oninput="renderFilteredPublicJobs()" placeholder="Search title or skill..." class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-blue-500">
+                            </div>
+                        </div>
                         <div id="public-job-board" class="grid grid-cols-1 gap-6"></div>
                     </div>
                 </div>
@@ -213,20 +266,64 @@
                     <div id="proposals-list" class="grid grid-cols-1 gap-4"></div>
                 </div>
 
-                <!-- Tab 4: Workspace -->
-                <div id="user-tab-workspace" class="user-tab-content hidden h-[85vh]">
-                    <div id="ws-placeholder" class="glass-card rounded-3xl w-full h-full flex items-center justify-center text-slate-500 font-medium">Select a project in the Jobs tab to open it here.</div>
-                    <div id="ws-content" class="glass-card rounded-3xl w-full h-full flex flex-col md:flex-row border border-slate-700/50 overflow-hidden hidden">
-                        <div class="w-full md:w-2/3 bg-slate-900/50 flex flex-col border-r border-slate-700/50">
-                            <div class="p-4 border-b border-slate-700/50 flex justify-between items-center bg-slate-800/50"><h3 id="ws-title" class="font-bold text-lg text-white">Project Workspace</h3></div>
-                            <div id="ws-chat-box" class="flex-1 p-4 overflow-y-auto chat-scroll space-y-4"></div>
-                            <div class="p-4 border-t border-slate-700/50 bg-slate-800/50"><div class="flex space-x-2"><input type="text" id="ws-msg-input" placeholder="Type..." class="flex-1 px-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white"><button onclick="sendWorkspaceMessage()" class="bg-gradient-to-r from-purple-600 to-blue-600 text-white px-6 py-2 rounded-xl font-bold">Send</button></div></div>
+                <!-- Tab 4: Workspace (Project Switcher + Chats / Dev Tools Subtabs) -->
+                <div id="user-tab-workspace" class="user-tab-content hidden flex flex-col h-[84vh]">
+                    <!-- Ongoing Project Switcher Bar -->
+                    <div id="ws-switcher-bar" class="glass-card rounded-2xl p-3 mb-3 flex flex-wrap items-center justify-between gap-3 border border-slate-700/60">
+                        <div class="flex items-center gap-2 flex-1 min-w-[200px]">
+                            <span class="text-xs font-bold uppercase tracking-wider text-slate-400 shrink-0">Active Project:</span>
+                            <select id="ws-project-selector" onchange="onWorkspaceProjectSelect(this.value)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-semibold outline-none focus:border-blue-500">
+                                <option value="">No ongoing projects</option>
+                            </select>
                         </div>
-                        <div class="w-full md:w-1/3 p-6 flex flex-col bg-slate-800/30 overflow-y-auto">
-                            <div class="flex justify-between items-center mb-6 hidden md:flex"><span id="ws-status" class="px-3 py-1 rounded-full text-xs font-black bg-blue-900/50 text-blue-300">STATUS</span></div>
-                            
+                        <div id="ws-subtab-controls" class="flex gap-2">
+                            <button type="button" onclick="switchWorkspaceSubTab('chats')" id="ws-subtab-chats" class="px-4 py-1.5 rounded-xl text-xs font-bold bg-blue-600 text-white transition">💬 Chats</button>
+                            <button type="button" onclick="switchWorkspaceSubTab('tools')" id="ws-subtab-tools" class="px-4 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition">🛠️ Dev Tools & Escrow</button>
+                        </div>
+                    </div>
+
+                    <div id="ws-placeholder" class="glass-card rounded-3xl w-full flex-1 flex items-center justify-center text-slate-500 font-medium p-6 text-center">No ongoing projects in your workspace yet. Completed projects appear in Overview and Completed Projects.</div>
+                    
+                    <div id="ws-content" class="glass-card rounded-3xl w-full flex-1 flex flex-col border border-slate-700/50 overflow-hidden hidden">
+                        <!-- Top Status Header -->
+                        <div class="px-4 py-3 border-b border-slate-700/50 flex flex-wrap justify-between items-center gap-2 bg-slate-800/60">
+                            <div>
+                                <h3 id="ws-title" class="font-bold text-base sm:text-lg text-white">Project Workspace</h3>
+                                <p id="ws-meta-line" class="text-xs text-slate-400"></p>
+                            </div>
+                            <span id="ws-status" class="px-3 py-1 rounded-full text-xs font-black bg-blue-900/50 text-blue-300 uppercase">STATUS</span>
+                        </div>
+
+                        <!-- Subtab A: Chats -->
+                        <div id="ws-panel-chats" class="flex-1 flex flex-col min-h-0 bg-slate-900/50">
+                            <div id="ws-chat-box" class="flex-1 p-4 overflow-y-auto chat-scroll space-y-4"></div>
+                            <div class="p-3 sm:p-4 border-t border-slate-700/50 bg-slate-800/50">
+                                <div class="flex space-x-2">
+                                    <input type="text" id="ws-msg-input" onkeydown="handleWorkspaceKeydown(event)" placeholder="Type a message and press Enter to send..." class="flex-1 px-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500">
+                                    <button type="button" onclick="sendWorkspaceMessage()" class="bg-gradient-to-r from-purple-600 to-blue-600 text-white px-5 sm:px-6 py-2 rounded-xl font-bold shrink-0">Send</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Subtab B: Dev Tools & Escrow -->
+                        <div id="ws-panel-tools" class="hidden flex-1 p-5 sm:p-6 bg-slate-800/30 overflow-y-auto chat-scroll space-y-5">
+                            <!-- Project Brief & Revision Banner -->
+                            <div id="ws-project-brief" class="bg-slate-900/70 p-4 rounded-2xl border border-slate-700/70 space-y-2">
+                                <div class="flex flex-wrap gap-2 text-xs">
+                                    <span id="ws-brief-category" class="px-2.5 py-1 rounded-lg bg-purple-900/40 text-purple-300 border border-purple-700/40 font-bold"></span>
+                                    <span id="ws-brief-timeline" class="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-semibold"></span>
+                                    <span id="ws-brief-budget" class="px-2.5 py-1 rounded-lg bg-green-900/40 text-green-300 font-bold"></span>
+                                </div>
+                                <p id="ws-brief-deliverables" class="text-xs text-slate-300"></p>
+                            </div>
+
+                            <div id="ws-revision-alert" class="hidden bg-amber-950/70 border border-amber-500/60 p-4 rounded-2xl text-amber-100 text-sm">
+                                <p class="font-bold text-amber-300 mb-1">🔄 Buyer Requested Revisions:</p>
+                                <p id="ws-revision-note-text" class="text-xs leading-relaxed"></p>
+                            </div>
+
                             <!-- Dynamic UPI QR & App Redirect Box -->
-                            <div id="ws-payment-box" class="hidden bg-slate-900/80 p-5 rounded-2xl border border-blue-500/50 mb-6 text-center">
+                            <div id="ws-payment-box" class="hidden bg-slate-900/80 p-5 rounded-2xl border border-blue-500/50 max-w-md mx-auto text-center">
                                 <h4 class="font-bold text-blue-400 mb-1">Fund Escrow via UPI</h4>
                                 <p class="text-2xl font-black text-green-400 mb-1">₹<span id="escrow-pay-amount">0</span></p>
                                 <p class="text-[11px] text-slate-400 mb-3">Ref Note: <span id="escrow-pay-ref" class="font-mono text-white font-bold">TD-JOB-0</span></p>
@@ -249,56 +346,143 @@
                                 <button onclick="submitUtrFunding()" class="w-full bg-blue-600 text-white font-bold py-3 rounded-xl text-sm hover:bg-blue-500 shadow transition">Confirm UTR Transfer</button>
                             </div>
 
-                            <div id="ws-buyer-payment-waiting" class="hidden bg-yellow-900/20 p-4 rounded-xl border border-yellow-700/50 mb-6 text-center"><p class="text-sm font-bold text-yellow-400">Funding confirmation pending</p><p class="text-xs text-slate-400 mt-1">The project can start after an admin verifies the UTR.</p></div>
-                            <div id="ws-dev-payment-waiting" class="hidden bg-yellow-900/20 p-4 rounded-xl border border-yellow-700/50 mb-6 text-center"><p class="text-sm font-bold text-yellow-400">Awaiting Buyer Funding</p><p class="text-xs text-slate-400 mt-1">Do not start working until funds are confirmed.</p></div>
-                            <div id="ws-dev-funding-waiting" class="hidden bg-yellow-900/20 p-4 rounded-xl border border-yellow-700/50 mb-6 text-center"><p class="text-sm font-bold text-yellow-400">UTR submitted</p><p class="text-xs text-slate-400 mt-1">An admin must verify the payment before work begins.</p></div>
+                            <div id="ws-buyer-payment-waiting" class="hidden bg-yellow-900/20 p-4 rounded-xl border border-yellow-700/50 text-center"><p class="text-sm font-bold text-yellow-400">Funding confirmation pending</p><p class="text-xs text-slate-400 mt-1">The project can start after an admin verifies the UTR.</p></div>
+                            <div id="ws-dev-payment-waiting" class="hidden bg-yellow-900/20 p-4 rounded-xl border border-yellow-700/50 text-center"><p class="text-sm font-bold text-yellow-400">Awaiting Buyer Funding</p><p class="text-xs text-slate-400 mt-1">Do not start working until funds are confirmed.</p></div>
+                            <div id="ws-dev-funding-waiting" class="hidden bg-yellow-900/20 p-4 rounded-xl border border-yellow-700/50 text-center"><p class="text-sm font-bold text-yellow-400">UTR submitted</p><p class="text-xs text-slate-400 mt-1">An admin must verify the payment before work begins.</p></div>
                             
-                            <div id="ws-dev-actions" class="hidden space-y-4">
-                                <h4 class="font-bold text-white mb-2 border-b border-slate-700 pb-2">Dev Tools</h4>
+                            <!-- Developer Submission Form (Only shown when in_progress; completely hidden once completed) -->
+                            <div id="ws-dev-actions" class="hidden space-y-4 max-w-lg">
+                                <h4 class="font-bold text-white border-b border-slate-700 pb-2">Submit Project Deliverable</h4>
+                                <p class="text-xs text-slate-400">Paste your live HTTPS link (GitHub repo, Google Drive folder, Vercel/Render preview, etc.).</p>
                                 <input type="url" id="ws-submit-url" placeholder="https://github.com/..." class="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white">
-                                <button onclick="submitWork()" class="w-full bg-green-500 text-white font-bold py-3 rounded-xl hover:bg-green-400">Submit Work</button>
-                                <div id="ws-dev-payout-area" class="mt-4 pt-4 border-t border-slate-700 hidden"></div>
+                                <button onclick="submitWork()" class="w-full bg-green-500 text-white font-bold py-3 rounded-xl hover:bg-green-400">Submit Work for Review</button>
                             </div>
-                            <div id="ws-dev-review-waiting" class="hidden bg-purple-900/20 p-4 rounded-xl border border-purple-700/50 mb-6 text-center"><p class="text-sm font-bold text-purple-300">Delivery submitted</p><p class="text-xs text-slate-400 mt-1">Waiting for the buyer to review your work.</p></div>
+
+                            <!-- Completed Project Summary (No submit input shown once approved) -->
+                            <div id="ws-completed-summary" class="hidden space-y-4 max-w-lg">
+                                <div class="bg-green-950/60 border border-green-500/40 p-4 rounded-2xl">
+                                    <p class="text-sm font-bold text-green-300 mb-1">✅ Project Approved & Completed</p>
+                                    <p class="text-xs text-slate-300">Work submission is locked because the buyer has approved the final delivery.</p>
+                                </div>
+                                <div id="ws-dev-payout-area" class="hidden"></div>
+                            </div>
+
+                            <div id="ws-dev-review-waiting" class="hidden bg-purple-900/20 p-4 rounded-xl border border-purple-700/50 text-center"><p class="text-sm font-bold text-purple-300">Delivery submitted</p><p class="text-xs text-slate-400 mt-1">Waiting for the buyer to review and approve your work.</p></div>
                             
-                            <div id="ws-buyer-actions" class="hidden space-y-4">
-                                <h4 class="font-bold text-white mb-2 border-b border-slate-700 pb-2">Review Delivery</h4>
+                            <!-- Buyer Review & Disapprove / Request Revision -->
+                            <div id="ws-buyer-actions" class="hidden space-y-4 max-w-lg">
+                                <h4 class="font-bold text-white border-b border-slate-700 pb-2">Review Delivery</h4>
                                 <div id="ws-deliverable-box" class="hidden bg-slate-900/80 p-4 rounded-xl border border-slate-700">
                                     <p class="text-sm font-bold text-white mb-1">Work Submitted:</p>
                                     <a href="#" id="ws-deliverable-link" target="_blank" rel="noopener noreferrer" class="text-sm text-blue-400 hover:underline break-all">View Link</a>
                                 </div>
-                                <div id="ws-review-box" class="hidden mt-4 bg-slate-900/80 p-4 rounded-xl border border-slate-700">
-                                    <p class="text-sm font-bold text-white mb-2">Approve & Release Funds</p>
-                                    <select id="ws-review-score" class="w-full mb-2 p-3 bg-slate-800 border border-slate-700 rounded-xl text-white"><option value="5">⭐⭐⭐⭐⭐</option><option value="4">⭐⭐⭐⭐</option><option value="3">⭐⭐⭐</option><option value="2">⭐⭐</option><option value="1">⭐</option></select>
-                                    <textarea id="ws-review-text" class="w-full p-3 bg-slate-800 border border-slate-700 rounded-xl text-white h-24 mb-2"></textarea>
-                                    <button onclick="completeJob()" class="w-full bg-purple-600 text-white font-bold py-3 rounded-xl hover:bg-purple-500">Approve</button>
+                                <div id="ws-review-box" class="hidden space-y-4">
+                                    <div class="bg-slate-900/80 p-4 rounded-xl border border-green-600/40">
+                                        <p class="text-sm font-bold text-green-300 mb-2">Option 1: Approve & Release Funds</p>
+                                        <select id="ws-review-score" class="w-full mb-2 p-3 bg-slate-800 border border-slate-700 rounded-xl text-white"><option value="5">⭐⭐⭐⭐⭐ (5/5)</option><option value="4">⭐⭐⭐⭐ (4/5)</option><option value="3">⭐⭐⭐ (3/5)</option><option value="2">⭐⭐ (2/5)</option><option value="1">⭐ (1/5)</option></select>
+                                        <textarea id="ws-review-text" placeholder="Write a review for the student developer..." class="w-full p-3 bg-slate-800 border border-slate-700 rounded-xl text-white h-24 mb-3"></textarea>
+                                        <button onclick="completeJob()" class="w-full bg-purple-600 text-white font-bold py-3 rounded-xl hover:bg-purple-500">Approve & Complete Project</button>
+                                    </div>
+
+                                    <div class="bg-slate-900/80 p-4 rounded-xl border border-amber-600/40">
+                                        <p class="text-sm font-bold text-amber-300 mb-1">Option 2: Disapprove & Request Changes</p>
+                                        <p class="text-xs text-slate-400 mb-2">Sends the project back to In Progress so the developer can fix issues and resubmit.</p>
+                                        <textarea id="ws-revision-note-input" placeholder="Describe what needs to be fixed or updated..." class="w-full p-3 bg-slate-800 border border-slate-700 rounded-xl text-white h-20 mb-3"></textarea>
+                                        <button onclick="requestProjectRevision()" class="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 rounded-xl transition">Disapprove & Request Revision</button>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Tab 5: Users (Community) -->
+                <!-- Tab 5: Announcements -->
+                <div id="user-tab-announcements" class="user-tab-content hidden space-y-6">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h2 class="text-3xl font-black text-white">📢 Announcements</h2>
+                        <span class="text-xs text-slate-400">Official platform updates from TechnoDev Admin</span>
+                    </div>
+                    <div id="user-announcements-list" class="space-y-4"></div>
+                </div>
+
+                <!-- Tab 6: Users (Community) -->
                 <div id="user-tab-users" class="user-tab-content hidden space-y-6">
                     <h2 class="text-3xl font-black text-white mb-6">Community</h2>
                     <div id="community-list" class="grid grid-cols-1 md:grid-cols-3 gap-6"></div>
                 </div>
 
-                <!-- Tab 6: My Profile -->
+                <!-- Tab 7: My Profile (Photo, Bio, Portfolio, Followers/Following Lists, Reviews) -->
                 <div id="user-tab-profile" class="user-tab-content hidden space-y-6">
                     <h2 class="text-3xl font-black text-white mb-6">My Profile</h2>
-                    <div class="glass-card p-8 rounded-3xl w-full max-w-2xl">
-                        <h3 id="my-profile-name" class="text-2xl font-bold text-white mb-2"></h3>
-                        <p id="my-profile-role" class="text-sky-400 font-medium mb-4 uppercase tracking-wider text-sm"></p>
-                        <div class="flex gap-6 mb-6 text-sm text-slate-300">
-                            <div class="bg-slate-800 px-4 py-2 rounded-xl"><span id="my-followers" class="font-bold text-white text-lg block">0</span> Followers</div>
-                            <div class="bg-slate-800 px-4 py-2 rounded-xl"><span id="my-following" class="font-bold text-white text-lg block">0</span> Following</div>
+                    <div class="glass-card p-6 sm:p-8 rounded-3xl w-full max-w-3xl space-y-6">
+                        <div class="flex flex-col sm:flex-row items-center sm:items-start gap-6">
+                            <div class="relative shrink-0">
+                                <img id="my-profile-photo-img" alt="Profile photo" class="hidden w-24 h-24 rounded-full object-cover border-2 border-blue-500 shadow-lg">
+                                <div id="my-profile-avatar-fallback" class="w-24 h-24 rounded-full bg-gradient-to-tr from-purple-600 to-blue-600 flex items-center justify-center text-3xl font-black text-white border-2 border-white/10">?</div>
+                            </div>
+                            <div class="flex-1 text-center sm:text-left">
+                                <h3 id="my-profile-name" class="text-2xl font-bold text-white mb-1"></h3>
+                                <p id="my-profile-role" class="text-sky-400 font-medium mb-3 uppercase tracking-wider text-xs"></p>
+                                <p id="my-profile-bio-text" class="text-sm text-slate-300 mb-4"></p>
+                                <div class="flex flex-wrap justify-center sm:justify-start gap-3">
+                                    <label class="cursor-pointer bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-4 py-2 rounded-xl transition">
+                                        📷 Upload Photo
+                                        <input type="file" id="profile-photo-input" accept="image/jpeg,image/png,image/webp" onchange="uploadProfilePhoto(this)" class="hidden">
+                                    </label>
+                                    <button id="remove-photo-btn" onclick="removeProfilePhoto()" class="hidden bg-slate-800 hover:bg-slate-700 text-red-400 border border-slate-700 text-xs font-bold px-4 py-2 rounded-xl transition">Remove Photo</button>
+                                </div>
+                            </div>
                         </div>
-                        <div id="my-profile-reviews" class="space-y-3 pt-6 border-t border-slate-700"></div>
+
+                        <!-- Followers & Following Interactive Counters -->
+                        <div class="grid grid-cols-2 gap-4">
+                            <button type="button" onclick="openFollowListModal('followers')" class="bg-slate-800/80 hover:bg-slate-800 border border-slate-700 px-4 py-3 rounded-2xl text-left transition">
+                                <span id="my-followers" class="font-black text-white text-xl block">0</span>
+                                <span class="text-xs text-blue-400 font-semibold">Followers (Click to view)</span>
+                            </button>
+                            <button type="button" onclick="openFollowListModal('following')" class="bg-slate-800/80 hover:bg-slate-800 border border-slate-700 px-4 py-3 rounded-2xl text-left transition">
+                                <span id="my-following" class="font-black text-white text-xl block">0</span>
+                                <span class="text-xs text-blue-400 font-semibold">Following (Click to view)</span>
+                            </button>
+                        </div>
+
+                        <!-- Edit Bio -->
+                        <div class="pt-4 border-t border-slate-700/70 space-y-2">
+                            <label class="text-xs font-bold uppercase tracking-wider text-slate-400">About / Bio</label>
+                            <textarea id="my-bio-input" maxlength="600" placeholder="Tell clients or developers about your skills, experience, and interests..." class="w-full px-4 py-3 bg-slate-800/60 border border-slate-700 rounded-xl text-sm text-white h-20 outline-none focus:border-blue-500"></textarea>
+                            <button type="button" onclick="saveMyBio()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold px-4 py-2 rounded-xl transition">Save Bio</button>
+                        </div>
+
+                        <!-- Portfolio Showcase -->
+                        <div class="pt-4 border-t border-slate-700/70 space-y-4">
+                            <div class="flex items-center justify-between">
+                                <h4 class="text-lg font-bold text-white">🗂️ Portfolio Showcase</h4>
+                                <button type="button" onclick="toggleAddPortfolioForm()" class="bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold px-3.5 py-2 rounded-xl transition">+ Add Portfolio Item</button>
+                            </div>
+
+                            <div id="add-portfolio-form" class="hidden bg-slate-900/80 border border-slate-700 p-4 rounded-2xl space-y-3">
+                                <input type="text" id="port-title" placeholder="Project Name (e.g. School Attendance Portal)" class="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white outline-none">
+                                <input type="text" id="port-tech" placeholder="Tech Stack (e.g. React, Node.js, MongoDB)" class="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white outline-none">
+                                <input type="url" id="port-url" placeholder="Live / GitHub HTTPS URL (optional)" class="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white outline-none">
+                                <textarea id="port-desc" placeholder="Brief description of what you built..." class="w-full px-3.5 py-2.5 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white h-20 outline-none"></textarea>
+                                <div class="flex justify-end gap-2">
+                                    <button type="button" onclick="toggleAddPortfolioForm()" class="px-4 py-2 text-xs text-slate-400">Cancel</button>
+                                    <button type="button" onclick="addPortfolioItem()" class="bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-4 py-2 rounded-xl">Save Project</button>
+                                </div>
+                            </div>
+
+                            <div id="my-portfolio-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                        </div>
+
+                        <!-- Reviews -->
+                        <div class="pt-4 border-t border-slate-700/70">
+                            <h4 class="text-lg font-bold text-white mb-3">⭐ Client Reviews</h4>
+                            <div id="my-profile-reviews" class="space-y-3"></div>
+                        </div>
                     </div>
                 </div>
 
-                <!-- Tab 7: Payments -->
+                <!-- Tab 8: Payments -->
                 <div id="user-tab-payments" class="user-tab-content hidden space-y-6">
                     <h2 class="text-3xl font-black text-white mb-6">Financial Dashboard</h2>
                     
@@ -312,7 +496,7 @@
                             <div class="glass-card p-8 rounded-2xl border border-yellow-500/30">
                                 <p class="text-slate-400 text-sm font-bold uppercase tracking-wider mb-2">Pending / Unclaimed Project Payouts</p>
                                 <p id="payments-pending-balance" class="text-4xl font-black text-yellow-400">₹0</p>
-                                <p class="text-slate-400 text-xs mt-2">Request payouts per completed project inside the Workspace tab.</p>
+                                <p class="text-slate-400 text-xs mt-2">Request payouts per completed project inside Completed Projects.</p>
                             </div>
                             <div class="glass-card p-8 rounded-2xl border border-green-500/30">
                                 <p class="text-slate-400 text-sm font-bold uppercase tracking-wider mb-2">Total Paid Out to Parent UPI</p>
@@ -339,7 +523,7 @@
                     </div>
                 </div>
 
-                <!-- Tab 8: Settings -->
+                <!-- Tab 9: Settings -->
                 <div id="user-tab-settings" class="user-tab-content hidden space-y-6">
                     <h2 class="text-3xl font-black text-white mb-6">Settings</h2>
                     <div class="glass-card p-8 rounded-3xl shadow-2xl max-w-2xl w-full">
@@ -363,6 +547,26 @@
                             </div>
                             <button type="submit" class="w-full bg-blue-600 text-white rounded-xl font-bold py-3 hover:bg-blue-500 mt-4 transition-all">Save Profile Changes</button>
                         </form>
+
+                        <!-- Email Notification Preferences -->
+                        <div class="mt-8 border-t border-slate-700 pt-6 space-y-4">
+                            <h4 class="text-lg font-bold text-white">Email Notifications</h4>
+                            <label class="flex items-center justify-between gap-4 bg-slate-800/50 p-4 rounded-xl border border-slate-700 cursor-pointer">
+                                <div>
+                                    <p class="text-sm font-bold text-white">Workspace Chat Messages</p>
+                                    <p class="text-xs text-slate-400">Receive an email when a client or developer messages you in a workspace.</p>
+                                </div>
+                                <input type="checkbox" id="pref-notify-chat" onchange="saveNotificationPrefs()" class="w-5 h-5 accent-blue-600">
+                            </label>
+                            <label class="flex items-center justify-between gap-4 bg-slate-800/50 p-4 rounded-xl border border-slate-700 cursor-pointer">
+                                <div>
+                                    <p class="text-sm font-bold text-white">Platform Announcements</p>
+                                    <p class="text-xs text-slate-400">Receive email updates when TechnoDev Admin posts important announcements.</p>
+                                </div>
+                                <input type="checkbox" id="pref-notify-announcements" onchange="saveNotificationPrefs()" class="w-5 h-5 accent-blue-600">
+                            </label>
+                        </div>
+
                         <div class="mt-8 border-t border-slate-700 pt-6"><h4 class="text-lg font-bold text-white mb-4">Change Password</h4><div class="space-y-4"><input type="password" id="edit-current-pass" placeholder="Current Password" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none"><input type="password" id="edit-new-pass" placeholder="New Password" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none"><button onclick="changePasswordInsideProfile()" class="w-full bg-slate-700 text-white rounded-xl font-bold py-3 hover:bg-slate-600 transition-all">Update Password</button></div></div>
                         <div class="mt-8 border-t border-red-900/50 pt-6"><h4 class="text-lg font-bold text-red-500 mb-2">Danger Zone</h4><button onclick="deleteMyAccount()" class="w-full bg-red-600/20 text-red-500 border border-red-500/50 hover:bg-red-600 hover:text-white font-bold py-3 rounded-xl transition">Delete My Account Permanently</button></div>
                     </div>
@@ -374,16 +578,17 @@
         <!-- ADMIN DASHBOARD W/ TABS -->
         <div id="admin-dashboard" class="hidden animate-fade-up">
             <div class="flex space-x-2 border-b border-slate-700 mb-8 overflow-x-auto">
-                <button onclick="switchAdminTab('approvals')" id="tab-approvals" class="px-6 py-3 font-bold text-white border-b-2 border-blue-500 bg-slate-800/50 rounded-t-lg">School ID Approvals</button>
-                <button onclick="switchAdminTab('users')" id="tab-users" class="px-6 py-3 font-bold text-slate-400 hover:text-white">All Users</button>
-                <button onclick="switchAdminTab('banking')" id="tab-banking" class="px-6 py-3 font-bold text-slate-400 hover:text-white">Banking & Payouts</button>
-                <button onclick="switchAdminTab('feedbacks')" id="tab-feedbacks" class="px-6 py-3 font-bold text-slate-400 hover:text-white">Feedbacks</button>
-                <button onclick="switchAdminTab('reports')" id="tab-reports" class="px-6 py-3 font-bold text-slate-400 hover:text-white text-red-400">Reports</button>
+                <button onclick="switchAdminTab('approvals')" id="tab-approvals" class="px-6 py-3 font-bold text-white border-b-2 border-blue-500 bg-slate-800/50 rounded-t-lg shrink-0">School ID Approvals</button>
+                <button onclick="switchAdminTab('users')" id="tab-users" class="px-6 py-3 font-bold text-slate-400 hover:text-white shrink-0">All Users</button>
+                <button onclick="switchAdminTab('banking')" id="tab-banking" class="px-6 py-3 font-bold text-slate-400 hover:text-white shrink-0">Banking & Payouts</button>
+                <button onclick="switchAdminTab('announcements')" id="tab-announcements" class="px-6 py-3 font-bold text-slate-400 hover:text-white shrink-0">📢 Announcements</button>
+                <button onclick="switchAdminTab('feedbacks')" id="tab-feedbacks" class="px-6 py-3 font-bold text-slate-400 hover:text-white shrink-0">Feedbacks</button>
+                <button onclick="switchAdminTab('reports')" id="tab-reports" class="px-6 py-3 font-bold text-slate-400 hover:text-white text-red-400 shrink-0">Reports</button>
             </div>
 
             <div id="view-approvals" class="admin-view space-y-4">
                 <h2 class="text-2xl font-black text-white mb-4">Pending Under-18 Student ID Approvals</h2>
-                <div class="glass-card rounded-2xl overflow-hidden">
+                <div class="glass-card rounded-2xl overflow-x-auto">
                     <table class="w-full text-left">
                         <thead class="bg-slate-800/50 border-b border-slate-700">
                             <tr><th class="p-4">Student & Age</th><th class="p-4">School & Parent Status</th><th class="p-4">School ID</th><th class="p-4">Action</th></tr>
@@ -393,7 +598,7 @@
                 </div>
             </div>
             
-            <div id="view-users" class="admin-view hidden space-y-4"><h2 class="text-2xl font-black text-white mb-4">Registered Users</h2><div class="glass-card rounded-2xl overflow-hidden"><table class="w-full text-left"><thead class="bg-slate-800/50 border-b border-slate-700"><tr><th class="p-4">Name / Role</th><th class="p-4">Contact & Verification</th><th class="p-4">Parent / Payout UPI</th><th class="p-4">Action</th></tr></thead><tbody id="admin-users-list" class="divide-y divide-slate-700/50"></tbody></table></div></div>
+            <div id="view-users" class="admin-view hidden space-y-4"><h2 class="text-2xl font-black text-white mb-4">Registered Users</h2><div class="glass-card rounded-2xl overflow-x-auto"><table class="w-full text-left"><thead class="bg-slate-800/50 border-b border-slate-700"><tr><th class="p-4">Name / Role</th><th class="p-4">Contact & Verification</th><th class="p-4">Parent / Payout UPI</th><th class="p-4">Action</th></tr></thead><tbody id="admin-users-list" class="divide-y divide-slate-700/50"></tbody></table></div></div>
             
             <div id="view-banking" class="admin-view hidden space-y-6">
                 <h2 class="text-2xl font-black text-white mb-4">Platform Banking & Escrow</h2>
@@ -403,7 +608,7 @@
                 </div>
                 
                 <h3 class="text-xl font-bold text-white mb-4 mt-6">Funds Held in Escrow (Incoming)</h3>
-                <div class="glass-card rounded-2xl overflow-hidden mb-8">
+                <div class="glass-card rounded-2xl overflow-x-auto mb-8">
                     <table class="w-full text-left">
                         <thead class="bg-slate-800/50 border-b border-slate-700">
                             <tr><th class="p-4">Project & Ref</th><th class="p-4">Buyer</th><th class="p-4">Developer</th><th class="p-4">Amount & Incoming UTR</th></tr>
@@ -413,7 +618,7 @@
                 </div>
 
                 <h3 class="text-xl font-bold text-white mb-4">Pending Parent Payouts (Outgoing)</h3>
-                <div class="glass-card rounded-2xl overflow-hidden mb-8">
+                <div class="glass-card rounded-2xl overflow-x-auto mb-8">
                     <table class="w-full text-left">
                         <thead class="bg-slate-800/50 border-b border-slate-700">
                             <tr><th class="p-4">Developer & Project</th><th class="p-4">Parent UPI ID</th><th class="p-4">Net Payout (90%)</th><th class="p-4">Action</th></tr>
@@ -423,7 +628,7 @@
                 </div>
 
                 <h3 class="text-xl font-bold text-white mb-4">Completed Payout Audit Log</h3>
-                <div class="glass-card rounded-2xl overflow-hidden">
+                <div class="glass-card rounded-2xl overflow-x-auto">
                     <table class="w-full text-left">
                         <thead class="bg-slate-800/50 border-b border-slate-700">
                             <tr><th class="p-4">Project</th><th class="p-4">Developer & Parent UPI</th><th class="p-4">Incoming Funded</th><th class="p-4">Outgoing Paid</th></tr>
@@ -433,21 +638,120 @@
                 </div>
             </div>
 
-            <div id="view-feedbacks" class="admin-view hidden space-y-4"><h2 class="text-2xl font-black text-blue-400 mb-4">User Feedbacks</h2><div class="glass-card rounded-2xl overflow-hidden"><table class="w-full text-left"><thead class="bg-blue-900/20 border-b border-blue-900/50"><tr><th class="p-4 text-blue-400">User</th><th class="p-4 text-blue-400">Type</th><th class="p-4 text-blue-400">Message</th></tr></thead><tbody id="admin-feedbacks-list" class="divide-y divide-slate-700/50"></tbody></table></div></div>
-            <div id="view-reports" class="admin-view hidden space-y-4"><h2 class="text-2xl font-black text-red-500 mb-4">Reported Users</h2><div class="glass-card rounded-2xl overflow-hidden"><table class="w-full text-left"><thead class="bg-red-900/20 border-b border-red-900/50"><tr><th class="p-4 text-red-400">User</th><th class="p-4 text-red-400">Reporter & Reason</th><th class="p-4 text-red-400">Action</th></tr></thead><tbody id="admin-reports-list" class="divide-y divide-slate-700/50"></tbody></table></div></div>
+            <!-- Admin Announcements Tab -->
+            <div id="view-announcements" class="admin-view hidden space-y-6">
+                <h2 class="text-2xl font-black text-white">📢 Post Platform Announcement</h2>
+                <div class="glass-card p-6 rounded-2xl max-w-2xl space-y-4">
+                    <input type="text" id="admin-ann-title" placeholder="Announcement Title" class="w-full px-4 py-3 bg-slate-800/60 border border-slate-700 rounded-xl text-white outline-none">
+                    <textarea id="admin-ann-message" placeholder="Write your announcement message..." class="w-full px-4 py-3 bg-slate-800/60 border border-slate-700 rounded-xl text-white h-28 outline-none"></textarea>
+                    <label class="flex items-center gap-3 text-sm text-slate-300 cursor-pointer">
+                        <input type="checkbox" id="admin-ann-email-blast" checked class="w-4 h-4 accent-blue-600">
+                        <span>Also send via email to all verified users with Announcement Notifications enabled</span>
+                    </label>
+                    <button type="button" onclick="publishAdminAnnouncement()" class="bg-gradient-to-r from-blue-600 to-purple-600 text-white font-bold px-6 py-3 rounded-xl hover:opacity-90">Publish Announcement</button>
+                </div>
+                <div id="admin-announcements-list" class="space-y-4 max-w-3xl"></div>
+            </div>
+
+            <div id="view-feedbacks" class="admin-view hidden space-y-4"><h2 class="text-2xl font-black text-blue-400 mb-4">User Feedbacks</h2><div class="glass-card rounded-2xl overflow-x-auto"><table class="w-full text-left"><thead class="bg-blue-900/20 border-b border-blue-900/50"><tr><th class="p-4 text-blue-400">User</th><th class="p-4 text-blue-400">Type</th><th class="p-4 text-blue-400">Message</th></tr></thead><tbody id="admin-feedbacks-list" class="divide-y divide-slate-700/50"></tbody></table></div></div>
+            <div id="view-reports" class="admin-view hidden space-y-4"><h2 class="text-2xl font-black text-red-500 mb-4">Reported Users</h2><div class="glass-card rounded-2xl overflow-x-auto"><table class="w-full text-left"><thead class="bg-red-900/20 border-b border-red-900/50"><tr><th class="p-4 text-red-400">User</th><th class="p-4 text-red-400">Reporter & Reason</th><th class="p-4 text-red-400">Action</th></tr></thead><tbody id="admin-reports-list" class="divide-y divide-slate-700/50"></tbody></table></div></div>
         </div>
     </div>
 
     <!-- UI MODALS -->
     <div id="confirm-modal" class="fixed inset-0 bg-black/70 hidden flex items-center justify-center z-[110] backdrop-blur-sm p-4"><div class="glass-modal p-8 rounded-3xl max-w-sm w-full text-center"><h3 id="confirm-title" class="text-2xl font-bold text-white mb-2">Are you sure?</h3><p id="confirm-text" class="text-slate-400 mb-6 text-sm">This action cannot be undone.</p><div class="flex justify-center space-x-4"><button onclick="closeConfirmModal()" class="px-6 py-2 rounded-xl text-slate-300 bg-slate-800 hover:bg-slate-700 font-bold">Cancel</button><button id="confirm-yes-btn" onclick="if(confirmAction) confirmAction(); closeConfirmModal();" class="px-6 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold">Yes</button></div></div></div>
     
-    <div id="post-job-modal" class="fixed inset-0 bg-black/60 hidden flex items-center justify-center z-50 p-4 backdrop-blur-sm"><div class="glass-modal p-8 rounded-3xl shadow-2xl max-w-lg w-full relative"><button onclick="closeModals()" class="absolute top-6 right-6 text-slate-400 hover:text-white font-bold text-2xl">&times;</button><h2 class="text-2xl font-extrabold mb-6 text-white">🚀 Post a New Project</h2><div class="space-y-4"><input type="text" id="job-title" placeholder="Project Title" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none"><textarea id="job-desc" placeholder="Describe the exact requirements..." class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl h-32 text-white outline-none"></textarea><div class="flex space-x-4"><div class="relative w-1/3"><span class="absolute left-4 top-3 text-slate-400 font-bold">₹</span><input type="number" id="job-budget" placeholder="Budget" class="w-full pl-8 pr-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white"></div><button onclick="postJob()" class="w-2/3 bg-gradient-to-r from-green-500 to-emerald-500 text-white rounded-xl font-bold transition-all">Publish to Board</button></div></div></div></div>
+    <!-- Admin Payout Modal (Replaces browser prompt()) -->
+    <div id="admin-pay-modal" class="fixed inset-0 bg-black/70 hidden flex items-center justify-center z-[110] backdrop-blur-sm p-4">
+        <div class="glass-modal p-8 rounded-3xl max-w-md w-full relative">
+            <button onclick="closeModals()" class="absolute top-5 right-5 text-slate-400 hover:text-white font-bold text-2xl">&times;</button>
+            <h3 class="text-2xl font-bold text-white mb-2">Record Parent Payout UTR</h3>
+            <p class="text-xs text-slate-400 mb-4">Enter the 12-digit UPI reference (UTR) after sending the 90% payout to the parent's UPI ID.</p>
+            <input type="hidden" id="admin-pay-job-id">
+            <input type="text" id="admin-pay-utr-input" inputmode="numeric" maxlength="12" placeholder="12-digit UTR Number" class="w-full px-4 py-3 bg-slate-800 border border-slate-700 rounded-xl text-white text-center font-mono mb-4">
+            <button type="button" onclick="submitAdminPayoutUtr()" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-xl">Confirm & Record Payout</button>
+        </div>
+    </div>
+
+    <!-- Expanded Post Project Modal (Category, Timeline, Skills, Deliverables) -->
+    <div id="post-job-modal" class="fixed inset-0 bg-black/60 hidden flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+        <div class="glass-modal p-6 sm:p-8 rounded-3xl shadow-2xl max-w-xl w-full relative max-h-[92vh] overflow-y-auto chat-scroll">
+            <button onclick="closeModals()" class="absolute top-6 right-6 text-slate-400 hover:text-white font-bold text-2xl">&times;</button>
+            <h2 class="text-2xl font-extrabold mb-6 text-white">🚀 Post a New Project</h2>
+            <div class="space-y-4">
+                <input type="text" id="job-title" placeholder="Project Title (e.g. Portfolio Website with Contact Form)" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="text-xs text-slate-400 ml-1">Category</label>
+                        <select id="job-category" class="w-full px-4 py-3 bg-slate-800/80 border border-slate-700 rounded-xl text-white outline-none">
+                            <option value="Web Development">Web Development</option>
+                            <option value="Mobile App">Mobile App</option>
+                            <option value="Discord / Telegram Bot">Discord / Telegram Bot</option>
+                            <option value="UI/UX & Graphic Design">UI/UX & Graphic Design</option>
+                            <option value="Video Editing & 3D">Video Editing & 3D</option>
+                            <option value="Python / Automation">Python / Automation</option>
+                            <option value="Game Development">Game Development</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-xs text-slate-400 ml-1">Expected Timeline</label>
+                        <input type="text" id="job-timeline" placeholder="e.g. 5 days / 2 weeks" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none">
+                    </div>
+                </div>
+                <input type="text" id="job-skills" placeholder="Required Skills (e.g. HTML, Tailwind CSS, Node.js)" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white outline-none">
+                <textarea id="job-desc" placeholder="Describe the exact project goals, pages/features needed, and references..." class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl h-28 text-white outline-none"></textarea>
+                <textarea id="job-deliverables" placeholder="Expected Deliverables (e.g. GitHub repository + live deployed URL)" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl h-20 text-white outline-none"></textarea>
+                <div class="flex space-x-4">
+                    <div class="relative w-1/3">
+                        <span class="absolute left-4 top-3 text-slate-400 font-bold">₹</span>
+                        <input type="number" id="job-budget" placeholder="Budget" class="w-full pl-8 pr-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white">
+                    </div>
+                    <button onclick="postJob()" class="w-2/3 bg-gradient-to-r from-green-500 to-emerald-500 text-white rounded-xl font-bold transition-all">Publish to Board</button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <div id="feedback-modal" class="fixed inset-0 bg-black/60 hidden flex items-center justify-center z-50 p-4 backdrop-blur-sm"><div class="glass-modal p-8 rounded-3xl shadow-2xl max-w-md w-full relative"><button onclick="closeModals()" class="absolute top-6 right-6 text-slate-400 hover:text-white font-bold text-2xl">&times;</button><h2 class="text-2xl font-extrabold mb-2 text-white">Help Us Improve</h2><div class="space-y-4"><select id="feedback-type" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white"><option value="Bug">🐛 Report a Bug</option><option value="Improvement">✨ Suggest an Improvement</option></select><textarea id="feedback-message" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl h-32 text-white"></textarea><button onclick="submitFeedback()" class="w-full bg-blue-600 text-white rounded-xl font-bold py-3">Submit Feedback</button></div></div></div>
     
     <div id="forgot-modal" class="fixed inset-0 bg-black/60 hidden flex items-center justify-center z-50 p-4 backdrop-blur-sm"><div class="glass-modal p-8 rounded-3xl max-w-md w-full relative"><button onclick="closeModals()" class="absolute top-6 right-6 text-slate-400 hover:text-white font-bold text-2xl">&times;</button><h3 class="text-2xl font-bold mb-2 text-white">Recover Password</h3><div id="forgot-step-1"><p class="text-slate-400 mb-6 text-sm">Enter your email address. If an account exists, we'll send a reset link.</p><input type="email" id="forgot-email" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white mb-4"><button onclick="requestResetToken()" class="w-full bg-blue-600 text-white font-bold py-3 rounded-xl">Send Reset Link</button></div><div id="forgot-step-2" class="hidden"><p class="text-slate-400 mb-6 text-sm">Choose a new password.</p><input type="hidden" id="reset-token"><input type="password" id="reset-new-pass" minlength="8" placeholder="New Password (at least 8 characters)" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl text-white mb-4"><button onclick="submitNewPassword()" class="w-full bg-green-500 text-white font-bold py-3 rounded-xl">Update Password</button></div></div></div>
     
-    <div id="profile-modal" class="fixed inset-0 bg-black/60 hidden flex items-center justify-center z-50 p-4"><div class="glass-modal p-8 rounded-3xl max-w-md w-full relative"><button onclick="closeModals()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-2xl">&times;</button><h3 id="prof-name" class="text-2xl font-black text-white"></h3><p id="prof-school" class="text-sm text-slate-400 mb-4"></p><div class="flex gap-4 mb-4 text-sm text-slate-300"><div><span id="prof-followers" class="font-bold text-white">0</span> Followers</div><div><span id="prof-following" class="font-bold text-white">0</span> Following</div></div><div id="prof-follow-btn-container" class="flex gap-2"></div><div class="flex items-center space-x-2 my-6"><span class="text-yellow-400 text-xl">★</span><span id="prof-rating" class="font-black text-xl text-white"></span><span class="text-sm text-slate-400" id="prof-jobs-count"></span></div><div id="prof-reviews" class="space-y-3 max-h-60 overflow-y-auto chat-scroll pr-2"></div></div></div>
+    <!-- Public Profile Modal (Photo, Bio, Portfolio, Reviews, Follow, Report) -->
+    <div id="profile-modal" class="fixed inset-0 bg-black/60 hidden flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+        <div class="glass-modal p-6 sm:p-8 rounded-3xl max-w-lg w-full relative max-h-[90vh] overflow-y-auto chat-scroll">
+            <button onclick="closeModals()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-2xl">&times;</button>
+            <div class="flex items-center gap-4 mb-4">
+                <img id="prof-photo-img" alt="User photo" class="hidden w-16 h-16 rounded-full object-cover border-2 border-blue-500">
+                <div id="prof-avatar-fallback" class="w-16 h-16 rounded-full bg-gradient-to-tr from-purple-600 to-blue-600 flex items-center justify-center text-2xl font-black text-white">?</div>
+                <div>
+                    <h3 id="prof-name" class="text-2xl font-black text-white"></h3>
+                    <p id="prof-school" class="text-xs text-slate-400"></p>
+                </div>
+            </div>
+            <p id="prof-bio" class="text-sm text-slate-300 mb-4"></p>
+            <div class="flex gap-4 mb-4 text-sm text-slate-300"><div><span id="prof-followers" class="font-bold text-white">0</span> Followers</div><div><span id="prof-following" class="font-bold text-white">0</span> Following</div></div>
+            <div id="prof-follow-btn-container" class="flex gap-2"></div>
+            <div class="flex items-center space-x-2 my-5"><span class="text-yellow-400 text-xl">★</span><span id="prof-rating" class="font-black text-xl text-white"></span><span class="text-sm text-slate-400" id="prof-jobs-count"></span></div>
+            <div id="prof-portfolio-section" class="hidden mb-5">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-purple-300 mb-2">Portfolio</h4>
+                <div id="prof-portfolio-list" class="space-y-2"></div>
+            </div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Completed Job Reviews</h4>
+            <div id="prof-reviews" class="space-y-3"></div>
+        </div>
+    </div>
+
+    <!-- Followers / Following List Modal -->
+    <div id="follow-list-modal" class="fixed inset-0 bg-black/70 hidden flex items-center justify-center z-[60] p-4 backdrop-blur-sm">
+        <div class="glass-modal p-6 sm:p-8 rounded-3xl max-w-md w-full max-h-[80vh] flex flex-col">
+            <div class="flex justify-between items-center mb-4">
+                <h3 id="follow-list-title" class="text-xl font-bold text-white">Followers</h3>
+                <button onclick="document.getElementById('follow-list-modal').classList.add('hidden')" class="text-slate-400 hover:text-white font-bold text-2xl">&times;</button>
+            </div>
+            <div id="follow-list-items" class="overflow-y-auto flex-1 space-y-3 pr-1"></div>
+        </div>
+    </div>
     
     <div id="bid-modal" class="fixed inset-0 bg-black/60 hidden flex items-center justify-center z-50 p-4"><div class="glass-modal p-8 rounded-3xl max-w-md w-full"><h3 class="text-2xl font-bold mb-4 text-white">Place Bid</h3><input type="hidden" id="bid-job-id"><input type="number" id="bid-amount" min="1" step="1" oninput="calculateFee()" placeholder="₹ Amount" class="w-full px-4 py-3 bg-slate-800/50 border border-slate-700 rounded-xl mb-2 text-white"><p id="bid-fee-text" class="text-xs text-slate-400 mb-4 hidden font-bold"></p><textarea id="bid-message" placeholder="Why should the client hire you?" class="w-full px-4 py-3 bg-slate-800/50 text-white rounded-xl h-24 mb-6"></textarea><div class="flex justify-end space-x-3"><button onclick="closeModals()" class="px-5 py-2 rounded-xl text-slate-400">Cancel</button><button onclick="submitBid()" class="px-5 py-2 rounded-xl bg-blue-600 text-white font-bold">Submit Bid</button></div></div></div>
     
@@ -457,6 +761,7 @@
 
     <script>
         let isLogin = true; let currentUser = null; let currentWorkspaceJobId = null; let chatInterval = null; let confirmAction = null; let lastQrPayload = '';
+        let cachedMyJobs = []; let cachedPublicJobs = []; let cachedFollowLists = { followers: [], following: [] };
         const apiHeaders = { 'Content-Type': 'application/json' };
 
         function escapeHtml(value){ return String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])); }
@@ -466,6 +771,21 @@
         function customConfirm(title, text, onConfirm) { document.getElementById('confirm-title').innerText = title; document.getElementById('confirm-text').innerText = text; confirmAction = onConfirm; document.getElementById('confirm-modal').classList.remove('hidden'); }
         function closeConfirmModal() { document.getElementById('confirm-modal').classList.add('hidden'); confirmAction = null; }
         function getToken(){ return localStorage.getItem('token'); }
+
+        // Mobile Sidebar Controls
+        function toggleMobileSidebar() {
+            const sb = document.getElementById('user-sidebar');
+            const bd = document.getElementById('mobile-sidebar-backdrop');
+            if (!sb) return;
+            const isClosed = sb.classList.contains('-translate-x-full');
+            sb.classList.toggle('-translate-x-full', !isClosed);
+            bd?.classList.toggle('hidden', !isClosed);
+        }
+        function closeMobileSidebar() {
+            document.getElementById('user-sidebar')?.classList.add('-translate-x-full');
+            document.getElementById('mobile-sidebar-backdrop')?.classList.add('hidden');
+        }
+
         async function apiRequest(url, options={}) {
             const response = await fetch(url, options);
             const data = await response.json().catch(() => ({}));
@@ -486,6 +806,23 @@
             let age = today.getFullYear() - year;
             if(today.getMonth() < month - 1 || (today.getMonth() === month - 1 && today.getDate() < day)) age--;
             return age < 0 ? null : age;
+        }
+
+        async function loadProtectedAvatar(userId, imgEl, fallbackEl) {
+            if (!imgEl || !fallbackEl) return;
+            try {
+                const res = await fetch(`/api/users/${Number(userId)}/photo`, {
+                    headers: { 'Authorization': `Bearer ${getToken()}` }
+                });
+                if (!res.ok) throw new Error('No photo');
+                const blob = await res.blob();
+                imgEl.src = URL.createObjectURL(blob);
+                imgEl.classList.remove('hidden');
+                fallbackEl.classList.add('hidden');
+            } catch {
+                imgEl.classList.add('hidden');
+                fallbackEl.classList.remove('hidden');
+            }
         }
 
         function showAuthStatusBanner(title, detail, variant = 'success') {
@@ -553,6 +890,7 @@
 
         // Dashboard Tabs
         function switchUserTab(tabName) {
+            closeMobileSidebar();
             if (chatInterval && tabName !== 'workspace') clearInterval(chatInterval);
             document.querySelectorAll('.user-tab-content').forEach(v => v.classList.add('hidden'));
             document.querySelectorAll('.user-tab-btn').forEach(b => b.classList.remove('tab-active'));
@@ -560,8 +898,11 @@
             document.getElementById(`btn-tab-${tabName}`)?.classList.add('tab-active');
             
             if (tabName === 'settings') openProfileSettings();
-            if (tabName === 'overview') loadStats().catch(reportRequestError);
+            if (tabName === 'overview') { loadStats().catch(reportRequestError); loadMyJobs().catch(reportRequestError); }
+            if (tabName === 'jobs') loadMyJobs().catch(reportRequestError);
             if (tabName === 'proposals') loadProposals().catch(reportRequestError);
+            if (tabName === 'workspace') initWorkspaceTab();
+            if (tabName === 'announcements') loadUserAnnouncements().catch(reportRequestError);
             if (tabName === 'users') loadUsersList().catch(reportRequestError);
             if (tabName === 'profile') loadMyProfile().catch(reportRequestError);
             if (tabName === 'payments') loadTransactions().catch(reportRequestError);
@@ -700,7 +1041,9 @@
 
         async function loadApp() {
             if(!getToken()) return; 
-            document.getElementById('auth-view')?.classList.add('hidden'); document.getElementById('landing-page')?.classList.add('hidden'); document.getElementById('logout-btn')?.classList.remove('hidden'); document.getElementById('nav-feedback-btn')?.classList.remove('hidden');
+            document.getElementById('auth-view')?.classList.add('hidden');
+            document.getElementById('landing-page')?.classList.add('hidden');
+            document.getElementById('logout-btn')?.classList.remove('hidden');
             try {
                 const res=await fetch('/api/me',{headers:{'Authorization':`Bearer ${getToken()}`}}); 
                 if(!res.ok) throw new Error("Session expired"); currentUser=await res.json();
@@ -722,8 +1065,13 @@
                 if(escrowUpi) escrowUpi.innerText = currentUser.escrowUpiId || 'Not configured';
 
                 if(currentUser.isAdmin){ 
-                    document.getElementById('admin-dashboard')?.classList.remove('hidden'); switchAdminTab('approvals'); 
+                    document.getElementById('nav-feedback-btn')?.classList.add('hidden');
+                    document.getElementById('mobile-sidebar-btn')?.classList.add('hidden');
+                    document.getElementById('admin-dashboard')?.classList.remove('hidden');
+                    switchAdminTab('approvals'); 
                 } else { 
+                    document.getElementById('nav-feedback-btn')?.classList.remove('hidden');
+                    document.getElementById('mobile-sidebar-btn')?.classList.remove('hidden');
                     document.getElementById('dashboard-view')?.classList.remove('hidden'); 
                     if (currentUser.isRejected) document.getElementById('rejection-banner')?.classList.remove('hidden');
                     else if (!currentUser.isVerified && currentUser.requiresMinorVerification) {
@@ -743,7 +1091,7 @@
                         document.getElementById('public-board-container')?.classList.remove('hidden');
                         loadPublicJobs().catch(reportRequestError);
                     }
-                    switchUserTab('overview'); loadMyJobs().catch(reportRequestError);
+                    switchUserTab('overview');
                 }
             } catch(e) { console.error(e); logout(); }
         }
@@ -752,9 +1100,9 @@
         async function loadStats() {
             const stats = await apiRequest('/api/stats', {headers:{'Authorization':`Bearer ${getToken()}`}}); const c = document.getElementById('stats-container');
             if(currentUser.role === 'developer') {
-                c.innerHTML = `<div class="glass-card p-6 rounded-2xl border border-slate-700 shadow-lg"><p class="text-slate-400 text-sm font-bold uppercase tracking-wider">Earnings</p><p class="text-4xl font-black text-green-400 mt-2">₹${stats.earnings}</p></div><div class="glass-card p-6 rounded-2xl border border-slate-700 shadow-lg"><p class="text-slate-400 text-sm font-bold uppercase tracking-wider">Ongoing Projects</p><p class="text-4xl font-black text-white mt-2">${stats.ongoing}</p></div><div class="glass-card p-6 rounded-2xl border border-slate-700 shadow-lg"><p class="text-slate-400 text-sm font-bold uppercase tracking-wider">Proposals Sent</p><p class="text-4xl font-black text-white mt-2">${stats.proposals}</p></div>`;
+                c.innerHTML = `<div class="glass-card p-6 rounded-2xl border border-slate-700 shadow-lg"><p class="text-slate-400 text-sm font-bold uppercase tracking-wider">Earnings</p><p class="text-4xl font-black text-green-400 mt-2">₹${stats.earnings}</p></div><div class="glass-card p-6 rounded-2xl border border-slate-700 shadow-lg"><p class="text-slate-400 text-sm font-bold uppercase tracking-wider">Ongoing Projects</p><p class="text-4xl font-black text-white mt-2">${stats.ongoing}</p></div><div class="glass-card p-6 rounded-2xl border border-slate-700 shadow-lg"><p class="text-slate-400 text-sm font-bold uppercase tracking-wider">Completed Projects</p><p class="text-4xl font-black text-sky-400 mt-2">${stats.completedCount ?? 0}</p></div>`;
             } else {
-                 c.innerHTML = `<div class="glass-card p-6 rounded-2xl border border-slate-700 shadow-lg"><p class="text-slate-400 text-sm font-bold uppercase tracking-wider">Posted Projects</p><p class="text-4xl font-black text-white mt-2">${stats.posted}</p></div><div class="glass-card p-6 rounded-2xl border border-slate-700 shadow-lg"><p class="text-slate-400 text-sm font-bold uppercase tracking-wider">Money Given</p><p class="text-4xl font-black text-green-400 mt-2">₹${stats.moneyGiven}</p></div>`;
+                 c.innerHTML = `<div class="glass-card p-6 rounded-2xl border border-slate-700 shadow-lg"><p class="text-slate-400 text-sm font-bold uppercase tracking-wider">Posted Projects</p><p class="text-4xl font-black text-white mt-2">${stats.posted}</p></div><div class="glass-card p-6 rounded-2xl border border-slate-700 shadow-lg"><p class="text-slate-400 text-sm font-bold uppercase tracking-wider">Completed Projects</p><p class="text-4xl font-black text-sky-400 mt-2">${stats.completedCount ?? 0}</p></div><div class="glass-card p-6 rounded-2xl border border-slate-700 shadow-lg"><p class="text-slate-400 text-sm font-bold uppercase tracking-wider">Money Given</p><p class="text-4xl font-black text-green-400 mt-2">₹${stats.moneyGiven}</p></div>`;
             }
         }
 
@@ -792,30 +1140,226 @@
             });
         }
 
-        async function loadUsersList() {
-            const users = await apiRequest('/api/users-list', {headers:{'Authorization':`Bearer ${getToken()}`}});
-            document.getElementById('community-list').innerHTML = users.length === 0 ? '<p class="text-slate-500">No users found.</p>' : users.map(u => `<div class="glass-card p-6 rounded-2xl border border-slate-700 flex flex-col items-center text-center"><div class="w-16 h-16 bg-gradient-to-tr from-purple-600 to-blue-600 rounded-full mb-4 flex items-center justify-center text-xl font-black text-white">${escapeHtml((u.name || '?').charAt(0))}</div><h3 class="font-bold text-white text-lg">${escapeHtml(u.name)}</h3><p class="text-[10px] text-blue-400 uppercase tracking-widest font-bold mb-2">${escapeHtml(u.role)}</p><p class="text-sm text-slate-400 mb-6">${escapeHtml(u.schoolName || 'Independent')}</p><button onclick="viewProfile(${Number(u.id)})" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white px-4 py-2 rounded-xl text-sm font-bold transition">View Profile</button></div>`).join('');
+        // Announcements (User View)
+        async function loadUserAnnouncements() {
+            const list = await apiRequest('/api/announcements', { headers: { 'Authorization': `Bearer ${getToken()}` } });
+            const el = document.getElementById('user-announcements-list');
+            if (!el) return;
+            el.innerHTML = list.length === 0
+                ? '<div class="glass-card p-6 rounded-2xl text-slate-400 text-sm">No announcements have been posted yet.</div>'
+                : list.map(a => `
+                    <div class="glass-card p-6 rounded-2xl border border-blue-500/30 space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-bold text-lg text-white">${escapeHtml(a.title)}</h3>
+                            <span class="text-xs text-slate-400">${escapeHtml(formatTimestamp(a.createdAt))}</span>
+                        </div>
+                        <p class="text-sm text-slate-300 whitespace-pre-line leading-relaxed">${escapeHtml(a.message)}</p>
+                    </div>
+                `).join('');
         }
 
+        async function loadUsersList() {
+            const users = await apiRequest('/api/users-list', {headers:{'Authorization':`Bearer ${getToken()}`}});
+            const container = document.getElementById('community-list');
+            container.innerHTML = users.length === 0 ? '<p class="text-slate-500">No users found.</p>' : users.map(u => `
+                <div class="glass-card p-6 rounded-2xl border border-slate-700 flex flex-col items-center text-center">
+                    <img id="comm-img-${Number(u.id)}" alt="" class="hidden w-16 h-16 rounded-full object-cover mb-4 border-2 border-blue-500">
+                    <div id="comm-fb-${Number(u.id)}" class="w-16 h-16 bg-gradient-to-tr from-purple-600 to-blue-600 rounded-full mb-4 flex items-center justify-center text-xl font-black text-white">${escapeHtml((u.name || '?').charAt(0))}</div>
+                    <h3 class="font-bold text-white text-lg">${escapeHtml(u.name)}</h3>
+                    <p class="text-[10px] text-blue-400 uppercase tracking-widest font-bold mb-1">${escapeHtml(u.role)}</p>
+                    <p class="text-xs text-slate-400 mb-2">${escapeHtml(u.schoolName || 'Independent')}</p>
+                    ${u.bio ? `<p class="text-xs text-slate-300 line-clamp-2 mb-4">${escapeHtml(u.bio)}</p>` : '<div class="mb-4"></div>'}
+                    <button onclick="viewProfile(${Number(u.id)})" class="w-full mt-auto bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white px-4 py-2 rounded-xl text-sm font-bold transition">View Profile</button>
+                </div>`).join('');
+            users.filter(u => u.hasProfilePhoto).forEach(u => {
+                loadProtectedAvatar(u.id, document.getElementById(`comm-img-${u.id}`), document.getElementById(`comm-fb-${u.id}`));
+            });
+        }
+
+        // My Profile (Photo, Bio, Portfolio, Followers/Following Lists, Reviews)
         async function loadMyProfile() {
-            const d=await apiRequest(`/api/profile/${currentUser.id}`,{headers:{'Authorization':`Bearer ${getToken()}`}});
-            document.getElementById('my-profile-name').innerText=d.name; document.getElementById('my-profile-role').innerText=d.role;
-            document.getElementById('my-followers').innerText=d.followers; document.getElementById('my-following').innerText=d.following;
-            document.getElementById('my-profile-reviews').innerHTML=d.reviews.length===0?'<p class="text-sm text-slate-500 mt-4">No reviews yet.</p>':d.reviews.map(x=>`<div class="bg-slate-800/50 p-4 rounded-xl border border-slate-700 mb-3"><p class="text-sm font-bold text-slate-200 mb-1">${escapeHtml(x.title)}</p><p class="text-yellow-400 text-sm mb-2">${'★'.repeat(Math.max(0, Math.min(5, Number(x.reviewScore) || 0)))}${'☆'.repeat(5-Math.max(0, Math.min(5, Number(x.reviewScore) || 0)))}</p><p class="text-sm text-slate-400 italic">"${escapeHtml(x.reviewText)}"</p></div>`).join('');
+            const d = await apiRequest(`/api/profile/${currentUser.id}`, {headers:{'Authorization':`Bearer ${getToken()}`}});
+            document.getElementById('my-profile-name').innerText = d.name;
+            document.getElementById('my-profile-role').innerText = `${d.role} • ${d.schoolName || 'Independent'}`;
+            document.getElementById('my-profile-bio-text').innerText = d.bio || 'No bio added yet.';
+            document.getElementById('my-bio-input').value = d.bio || '';
+            document.getElementById('my-followers').innerText = d.followers;
+            document.getElementById('my-following').innerText = d.following;
+            cachedFollowLists = { followers: d.followersList || [], following: d.followingList || [] };
+
+            const fallbackEl = document.getElementById('my-profile-avatar-fallback');
+            const imgEl = document.getElementById('my-profile-photo-img');
+            const removeBtn = document.getElementById('remove-photo-btn');
+            fallbackEl.innerText = (d.name || '?').charAt(0).toUpperCase();
+            if (d.hasProfilePhoto) {
+                removeBtn?.classList.remove('hidden');
+                await loadProtectedAvatar(currentUser.id, imgEl, fallbackEl);
+            } else {
+                removeBtn?.classList.add('hidden');
+                imgEl?.classList.add('hidden');
+                fallbackEl?.classList.remove('hidden');
+            }
+
+            renderMyPortfolio(d.portfolioItems || []);
+            document.getElementById('my-profile-reviews').innerHTML = d.reviews.length === 0
+                ? '<p class="text-sm text-slate-500">No reviews yet.</p>'
+                : d.reviews.map(x => `<div class="bg-slate-800/50 p-4 rounded-xl border border-slate-700"><p class="text-sm font-bold text-slate-200 mb-1">${escapeHtml(x.title)}</p><p class="text-yellow-400 text-sm mb-2">${'★'.repeat(Math.max(0, Math.min(5, Number(x.reviewScore) || 0)))}${'☆'.repeat(5-Math.max(0, Math.min(5, Number(x.reviewScore) || 0)))}</p><p class="text-sm text-slate-400 italic">"${escapeHtml(x.reviewText)}"</p></div>`).join('');
+        }
+
+        function renderMyPortfolio(items) {
+            const listEl = document.getElementById('my-portfolio-list');
+            if (!listEl) return;
+            listEl.innerHTML = items.length === 0
+                ? '<p class="text-sm text-slate-500 col-span-2">No portfolio items added yet. Showcase your best projects above.</p>'
+                : items.map(item => `
+                    <div class="bg-slate-800/60 p-4 rounded-2xl border border-slate-700 relative space-y-2">
+                        <button type="button" onclick="deletePortfolioItem('${escapeHtml(item.id)}')" title="Remove item" class="absolute top-3 right-3 text-slate-400 hover:text-red-400 font-bold text-lg">&times;</button>
+                        <h5 class="font-bold text-white pr-6">${escapeHtml(item.title)}</h5>
+                        ${item.techStack ? `<p class="text-xs text-purple-300 font-semibold">${escapeHtml(item.techStack)}</p>` : ''}
+                        ${item.description ? `<p class="text-xs text-slate-300">${escapeHtml(item.description)}</p>` : ''}
+                        ${item.url ? `<a href="${safeHttpUrl(item.url)}" target="_blank" rel="noopener noreferrer" class="inline-block text-xs text-blue-400 hover:underline font-semibold">🔗 View Project</a>` : ''}
+                    </div>
+                `).join('');
+        }
+
+        function toggleAddPortfolioForm() {
+            document.getElementById('add-portfolio-form')?.classList.toggle('hidden');
+        }
+
+        async function addPortfolioItem() {
+            const title = document.getElementById('port-title').value.trim();
+            const techStack = document.getElementById('port-tech').value.trim();
+            const url = document.getElementById('port-url').value.trim();
+            const description = document.getElementById('port-desc').value.trim();
+            if (!title) return showToast('Enter a project title.', 'error');
+            try {
+                await apiRequest('/api/profile/portfolio', {
+                    method: 'POST',
+                    headers: Object.assign({'Authorization': `Bearer ${getToken()}`}, apiHeaders),
+                    body: JSON.stringify({ title, techStack, url, description })
+                });
+                ['port-title', 'port-tech', 'port-url', 'port-desc'].forEach(id => document.getElementById(id).value = '');
+                toggleAddPortfolioForm();
+                showToast('Portfolio project added!');
+                await loadMyProfile();
+            } catch (error) { reportRequestError(error); }
+        }
+
+        async function deletePortfolioItem(itemId) {
+            try {
+                await apiRequest(`/api/profile/portfolio/${encodeURIComponent(itemId)}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${getToken()}` }
+                });
+                showToast('Portfolio item removed.');
+                await loadMyProfile();
+            } catch (error) { reportRequestError(error); }
+        }
+
+        async function saveMyBio() {
+            const bio = document.getElementById('my-bio-input').value.trim();
+            try {
+                await apiRequest('/api/profile/bio', {
+                    method: 'POST',
+                    headers: Object.assign({'Authorization': `Bearer ${getToken()}`}, apiHeaders),
+                    body: JSON.stringify({ bio })
+                });
+                showToast('Bio updated!');
+                await loadMyProfile();
+            } catch (error) { reportRequestError(error); }
+        }
+
+        async function uploadProfilePhoto(input) {
+            const file = input.files?.[0];
+            if (!file) return;
+            const fd = new FormData();
+            fd.append('photo', file);
+            try {
+                await apiRequest('/api/profile/photo', {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${getToken()}` },
+                    body: fd
+                });
+                input.value = '';
+                showToast('Profile photo updated!');
+                await loadMyProfile();
+            } catch (error) { reportRequestError(error); }
+        }
+
+        async function removeProfilePhoto() {
+            try {
+                await apiRequest('/api/profile/photo', {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${getToken()}` }
+                });
+                showToast('Profile photo removed.');
+                await loadMyProfile();
+            } catch (error) { reportRequestError(error); }
+        }
+
+        function openFollowListModal(type) {
+            const list = cachedFollowLists[type] || [];
+            document.getElementById('follow-list-title').innerText = type === 'followers' ? `Followers (${list.length})` : `Following (${list.length})`;
+            const container = document.getElementById('follow-list-items');
+            container.innerHTML = list.length === 0
+                ? `<p class="text-sm text-slate-500 text-center py-4">No ${type} yet.</p>`
+                : list.map(u => `
+                    <div class="flex items-center justify-between bg-slate-800/70 p-3 rounded-xl border border-slate-700">
+                        <div>
+                            <p class="font-bold text-white text-sm">${escapeHtml(u.name)}</p>
+                            <p class="text-[11px] text-slate-400 uppercase">${escapeHtml(u.role)} ${u.schoolName ? `• ${escapeHtml(u.schoolName)}` : ''}</p>
+                        </div>
+                        <button type="button" onclick="document.getElementById('follow-list-modal').classList.add('hidden'); viewProfile(${Number(u.id)});" class="bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg">View</button>
+                    </div>
+                `).join('');
+            document.getElementById('follow-list-modal').classList.remove('hidden');
         }
 
         async function viewProfile(id){ 
-            const d=await apiRequest(`/api/profile/${Number(id)}`,{headers:{'Authorization':`Bearer ${getToken()}`}});
-            document.getElementById('prof-name').innerText=d.name;
-            document.getElementById('prof-school').innerText=d.gradeOrYear ? `${d.gradeOrYear} @ ${d.schoolName || ''}` : (d.schoolName || d.role);
-            document.getElementById('prof-rating').innerText=d.avgRating; document.getElementById('prof-jobs-count').innerText=`(${d.reviews.length} completed jobs)`; 
-            document.getElementById('prof-followers').innerText=d.followers; document.getElementById('prof-following').innerText=d.following;
+            const d = await apiRequest(`/api/profile/${Number(id)}`, {headers:{'Authorization':`Bearer ${getToken()}`}});
+            document.getElementById('prof-name').innerText = d.name;
+            document.getElementById('prof-school').innerText = d.gradeOrYear ? `${d.gradeOrYear} @ ${d.schoolName || ''}` : (d.schoolName || d.role);
+            document.getElementById('prof-bio').innerText = d.bio || '';
+            document.getElementById('prof-rating').innerText = d.avgRating;
+            document.getElementById('prof-jobs-count').innerText = `(${d.reviews.length} completed jobs)`; 
+            document.getElementById('prof-followers').innerText = d.followers;
+            document.getElementById('prof-following').innerText = d.following;
+
+            const fb = document.getElementById('prof-avatar-fallback');
+            const img = document.getElementById('prof-photo-img');
+            fb.innerText = (d.name || '?').charAt(0).toUpperCase();
+            if (d.hasProfilePhoto) {
+                await loadProtectedAvatar(id, img, fb);
+            } else {
+                img.classList.add('hidden');
+                fb.classList.remove('hidden');
+            }
+
+            const portSec = document.getElementById('prof-portfolio-section');
+            const portList = document.getElementById('prof-portfolio-list');
+            const items = d.portfolioItems || [];
+            if (items.length > 0) {
+                portSec.classList.remove('hidden');
+                portList.innerHTML = items.map(item => `
+                    <div class="bg-slate-800/60 p-3 rounded-xl border border-slate-700">
+                        <p class="font-bold text-white text-sm">${escapeHtml(item.title)}</p>
+                        ${item.techStack ? `<p class="text-[11px] text-purple-300">${escapeHtml(item.techStack)}</p>` : ''}
+                        ${item.description ? `<p class="text-xs text-slate-300 mt-1">${escapeHtml(item.description)}</p>` : ''}
+                        ${item.url ? `<a href="${safeHttpUrl(item.url)}" target="_blank" rel="noopener noreferrer" class="text-xs text-blue-400 hover:underline mt-1 inline-block">🔗 Open Project</a>` : ''}
+                    </div>
+                `).join('');
+            } else {
+                portSec.classList.add('hidden');
+            }
+
             let btnHtml = Number(id) !== Number(currentUser.id)
-                ? `<button onclick="toggleFollow(${Number(id)})" class="flex-1 py-2 mt-2 mb-4 rounded-xl font-bold transition-all ${d.isFollowing ? 'bg-slate-700 text-white' : 'bg-blue-600 hover:bg-blue-500 text-white'}">${d.isFollowing ? 'Unfollow' : 'Follow'}</button>
-                   <button onclick="openReportModal(${Number(id)})" class="px-4 py-2 mt-2 mb-4 rounded-xl font-bold bg-red-600/20 text-red-400 border border-red-500/40 hover:bg-red-600 hover:text-white transition-all">Report</button>`
+                ? `<button onclick="toggleFollow(${Number(id)})" class="flex-1 py-2 mt-2 rounded-xl font-bold transition-all ${d.isFollowing ? 'bg-slate-700 text-white' : 'bg-blue-600 hover:bg-blue-500 text-white'}">${d.isFollowing ? 'Unfollow' : 'Follow'}</button>
+                   <button onclick="openReportModal(${Number(id)})" class="px-4 py-2 mt-2 rounded-xl font-bold bg-red-600/20 text-red-400 border border-red-500/40 hover:bg-red-600 hover:text-white transition-all">Report</button>`
                 : '';
             document.getElementById('prof-follow-btn-container').innerHTML = btnHtml;
-            document.getElementById('prof-reviews').innerHTML=d.reviews.length===0?'<p class="text-sm text-slate-500">No reviews.</p>':d.reviews.map(x=>`<div class="bg-slate-800/50 p-3 rounded-xl border border-slate-700 mb-2"><p class="text-xs font-bold text-slate-300 mb-1">${escapeHtml(x.title)}</p><p class="text-yellow-400 text-sm mb-1">${'★'.repeat(Math.max(0, Math.min(5, Number(x.reviewScore) || 0)))}${'☆'.repeat(5-Math.max(0, Math.min(5, Number(x.reviewScore) || 0)))}</p><p class="text-sm text-slate-400 italic">"${escapeHtml(x.reviewText)}"</p></div>`).join('');
+            document.getElementById('prof-reviews').innerHTML = d.reviews.length === 0
+                ? '<p class="text-sm text-slate-500">No reviews.</p>'
+                : d.reviews.map(x => `<div class="bg-slate-800/50 p-3 rounded-xl border border-slate-700 mb-2"><p class="text-xs font-bold text-slate-300 mb-1">${escapeHtml(x.title)}</p><p class="text-yellow-400 text-sm mb-1">${'★'.repeat(Math.max(0, Math.min(5, Number(x.reviewScore) || 0)))}${'☆'.repeat(5-Math.max(0, Math.min(5, Number(x.reviewScore) || 0)))}</p><p class="text-sm text-slate-400 italic">"${escapeHtml(x.reviewText)}"</p></div>`).join('');
             document.getElementById('profile-modal')?.classList.remove('hidden'); 
         }
 
@@ -823,7 +1367,7 @@
             try {
                 await apiRequest(`/api/follow/${Number(id)}`, { method: 'POST', headers: { 'Authorization': `Bearer ${getToken()}` }});
                 await viewProfile(id);
-                if(document.getElementById('user-tab-profile').classList.contains('hidden') === false) await loadMyProfile();
+                if(!document.getElementById('user-tab-profile').classList.contains('hidden')) await loadMyProfile();
             } catch(error) { reportRequestError(error); }
         }
 
@@ -833,6 +1377,8 @@
             document.getElementById('edit-phone').value = currentUser.phone; document.getElementById('edit-dob').value = currentUser.dob || ''; 
             document.getElementById('edit-upi').value = currentUser.upiId || currentUser.parent_upi_id || '';
             document.getElementById('edit-current-pass').value = ''; document.getElementById('edit-new-pass').value = '';
+            document.getElementById('pref-notify-chat').checked = currentUser.notifyChatEmail !== false;
+            document.getElementById('pref-notify-announcements').checked = currentUser.notifyAnnouncementEmail !== false;
             if(currentUser.requiresMinorVerification) {
                 document.getElementById('edit-dev-fields')?.classList.remove('hidden');
                 document.getElementById('edit-school').value = currentUser.schoolName || '';
@@ -841,6 +1387,21 @@
                 document.getElementById('edit-dev-fields')?.classList.add('hidden');
             }
             document.getElementById('edit-upi-fields')?.classList.toggle('hidden', currentUser.role !== 'developer');
+        }
+
+        async function saveNotificationPrefs() {
+            const notifyChatEmail = document.getElementById('pref-notify-chat').checked;
+            const notifyAnnouncementEmail = document.getElementById('pref-notify-announcements').checked;
+            try {
+                await apiRequest('/api/profile/notifications', {
+                    method: 'POST',
+                    headers: Object.assign({'Authorization': `Bearer ${getToken()}`}, apiHeaders),
+                    body: JSON.stringify({ notifyChatEmail, notifyAnnouncementEmail })
+                });
+                currentUser.notifyChatEmail = notifyChatEmail;
+                currentUser.notifyAnnouncementEmail = notifyAnnouncementEmail;
+                showToast('Notification preferences saved.');
+            } catch (error) { reportRequestError(error); }
         }
         
         document.getElementById('edit-profile-form')?.addEventListener('submit', async (e) => {
@@ -885,28 +1446,151 @@
             }
             document.getElementById('post-job-modal')?.classList.remove('hidden');
         }
-        async function postJob(){ const t=document.getElementById('job-title').value.trim(), d=document.getElementById('job-desc').value.trim(), b=Number(document.getElementById('job-budget').value); if(!t||!d||!Number.isSafeInteger(b)||b<=0) return showToast('Enter a title, description, and positive whole-number budget.','error'); try { await apiRequest('/api/jobs',{method:'POST',headers:Object.assign({'Authorization':`Bearer ${getToken()}`}, apiHeaders),body:JSON.stringify({title:t,description:d,budget:b})}); showToast('Project published!'); closeModals(); ['job-title','job-desc','job-budget'].forEach(i=>document.getElementById(i).value=''); await loadMyJobs(); switchUserTab('overview'); } catch(error) { reportRequestError(error); } }
+        async function postJob(){
+            const t = document.getElementById('job-title').value.trim();
+            const d = document.getElementById('job-desc').value.trim();
+            const b = Number(document.getElementById('job-budget').value);
+            const category = document.getElementById('job-category').value;
+            const timeline = document.getElementById('job-timeline').value.trim();
+            const skillsRequired = document.getElementById('job-skills').value.trim();
+            const deliverables = document.getElementById('job-deliverables').value.trim();
+            if(!t || !d || !Number.isSafeInteger(b) || b <= 0) return showToast('Enter a title, description, and positive whole-number budget.', 'error');
+            try {
+                await apiRequest('/api/jobs', {
+                    method: 'POST',
+                    headers: Object.assign({'Authorization': `Bearer ${getToken()}`}, apiHeaders),
+                    body: JSON.stringify({ title: t, description: d, budget: b, category, timeline, skillsRequired, deliverables })
+                });
+                showToast('Project published!');
+                closeModals();
+                ['job-title', 'job-desc', 'job-budget', 'job-timeline', 'job-skills', 'job-deliverables'].forEach(i => document.getElementById(i).value = '');
+                await loadMyJobs();
+                switchUserTab('jobs');
+            } catch(error) { reportRequestError(error); }
+        }
         async function deleteJob(id) { customConfirm("Delete Project?", "Are you sure you want to delete this open project?", async () => { try { await apiRequest(`/api/jobs/${Number(id)}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${getToken()}` } }); showToast('Project deleted.'); await loadMyJobs(); switchUserTab('overview'); } catch(error) { reportRequestError(error); } }); }
         function getStatusColor(s){ const c={'open':'bg-slate-700/50 text-slate-300','awaiting_payment':'bg-yellow-900/50 text-yellow-400 border border-yellow-700/50','in_progress':'bg-blue-900/50 text-blue-300','in_review':'bg-purple-900/50 text-purple-300','completed':'bg-green-900/50 text-green-400'}; return c[s]||'bg-slate-700 text-slate-300'; }
 
-        async function loadMyJobs(){
-            const jobs=await apiRequest('/api/my-jobs',{headers:{'Authorization':`Bearer ${getToken()}`}}); const board = document.getElementById('job-board'); if(!board) return;
-            board.innerHTML=jobs.length===0?`<p class="text-slate-500 col-span-2">No projects yet.</p>`:jobs.map(job=>`
-                <div class="glass-card p-6 rounded-2xl relative ${job.status === 'completed' ? 'opacity-70' : ''}">
-                    ${currentUser.role==='buyer' && job.status==='open' ? `<button onclick="deleteJob(${Number(job.id)})" class="absolute top-4 right-4 text-slate-500 hover:text-red-400 font-bold text-xl">&times;</button>` : ''}
-                    <div class="flex justify-between items-start mb-2 pr-6"><h3 class="font-bold text-lg ${job.status === 'completed' ? 'text-green-400' : 'text-white'}">${escapeHtml(job.title)}</h3><span class="bg-slate-800 text-white font-bold px-3 py-1 rounded-full border border-slate-600 text-sm">₹${Number(job.budget) || 0}</span></div>
-                    <p class="text-sm text-slate-400 mb-4 line-clamp-2">${job.status === 'completed' ? 'Completed project.' : escapeHtml(job.description)}</p>
-                    <div class="flex justify-between items-center mt-4 pt-4 border-t border-slate-700/50">
-                        <span class="text-[10px] font-bold px-3 py-1.5 ${getStatusColor(job.status)} rounded-lg uppercase tracking-wider">${escapeHtml((job.status || '').replace('_',' '))}</span>
-                        ${currentUser.role==='buyer'&&job.status==='open'?`<button onclick="viewBids(${Number(job.id)})" class="text-sm font-bold text-blue-400 hover:underline">View Bids (${Number(job.bidCount) || 0})</button>`:''}
-                        ${job.status!=='open'?`<button onclick="openWorkspace(${Number(job.id)})" class="bg-blue-600 text-white px-4 py-1.5 rounded-lg text-sm font-bold shadow hover:bg-blue-500">Workspace</button>`:''}
+        function toggleCompletedJobsDrawer() {
+            document.getElementById('completed-jobs-section')?.classList.toggle('hidden');
+        }
+
+        function renderCompletedProjectCard(job) {
+            let payoutHtml = '';
+            if (currentUser.role === 'developer') {
+                if (!job.fundingVerified) payoutHtml = '<span class="text-xs text-yellow-400 font-semibold">Admin verifying funding</span>';
+                else if (job.payoutRequested === 1) payoutHtml = '<span class="text-xs text-yellow-400 font-semibold">Payout requested</span>';
+                else if (job.payoutRequested === 2) payoutHtml = `<span class="text-xs text-green-400 font-mono">Paid (UTR: ${escapeHtml(job.paidOutUtr)})</span>`;
+                else payoutHtml = `<button onclick="requestProjectPayout(${Number(job.id)})" class="bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg">Request Parent Payout</button>`;
+            }
+            return `
+                <div class="glass-card p-5 rounded-2xl border border-green-700/40 space-y-3">
+                    <div class="flex justify-between items-start gap-2">
+                        <div>
+                            <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-purple-900/40 text-purple-300">${escapeHtml(job.category || 'Web Development')}</span>
+                            <h4 class="font-bold text-white text-base mt-1">${escapeHtml(job.title)}</h4>
+                        </div>
+                        <span class="bg-green-900/50 text-green-400 font-bold px-3 py-1 rounded-full text-xs">₹${Number(job.budget) || 0}</span>
                     </div>
-                </div>`).join('');
+                    ${job.reviewScore ? `<p class="text-yellow-400 text-xs">${'★'.repeat(Number(job.reviewScore))} <span class="text-slate-400 italic">"${escapeHtml(job.reviewText || '')}"</span></p>` : ''}
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-700/50">
+                        ${job.deliverableUrl ? `<a href="${safeHttpUrl(job.deliverableUrl)}" target="_blank" rel="noopener noreferrer" class="text-xs text-blue-400 hover:underline font-semibold">🔗 Final Deliverable</a>` : '<span class="text-xs text-slate-500">Completed</span>'}
+                        ${payoutHtml}
+                    </div>
+                </div>
+            `;
+        }
+
+        async function loadMyJobs(){
+            const jobs = await apiRequest('/api/my-jobs', {headers:{'Authorization':`Bearer ${getToken()}`}});
+            cachedMyJobs = jobs;
+            const ongoing = jobs.filter(j => j.status !== 'completed');
+            const completed = jobs.filter(j => j.status === 'completed');
+
+            const board = document.getElementById('job-board');
+            if(board) {
+                board.innerHTML = ongoing.length === 0
+                    ? `<p class="text-slate-500 col-span-2">No ongoing projects right now.</p>`
+                    : ongoing.map(job => `
+                        <div class="glass-card p-6 rounded-2xl relative">
+                            ${currentUser.role==='buyer' && job.status==='open' ? `<button onclick="deleteJob(${Number(job.id)})" class="absolute top-4 right-4 text-slate-500 hover:text-red-400 font-bold text-xl">&times;</button>` : ''}
+                            <div class="flex flex-wrap gap-2 mb-2 pr-6">
+                                <span class="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded bg-purple-900/40 text-purple-300 border border-purple-700/40">${escapeHtml(job.category || 'Web Development')}</span>
+                                ${job.timeline ? `<span class="text-[10px] font-semibold px-2.5 py-0.5 rounded bg-slate-800 text-slate-300">⏱ ${escapeHtml(job.timeline)}</span>` : ''}
+                            </div>
+                            <div class="flex justify-between items-start mb-2 pr-6">
+                                <h3 class="font-bold text-lg text-white">${escapeHtml(job.title)}</h3>
+                                <span class="bg-slate-800 text-white font-bold px-3 py-1 rounded-full border border-slate-600 text-sm">₹${Number(job.budget) || 0}</span>
+                            </div>
+                            <p class="text-sm text-slate-400 mb-3 line-clamp-2">${escapeHtml(job.description)}</p>
+                            ${job.skillsRequired ? `<p class="text-xs text-sky-300 mb-3">Skills: ${escapeHtml(job.skillsRequired)}</p>` : ''}
+                            <div class="flex justify-between items-center mt-4 pt-4 border-t border-slate-700/50">
+                                <span class="text-[10px] font-bold px-3 py-1.5 ${getStatusColor(job.status)} rounded-lg uppercase tracking-wider">${escapeHtml((job.status || '').replace('_',' '))}</span>
+                                ${currentUser.role==='buyer'&&job.status==='open'?`<button onclick="viewBids(${Number(job.id)})" class="text-sm font-bold text-blue-400 hover:underline">View Bids (${Number(job.bidCount) || 0})</button>`:''}
+                                ${job.status!=='open'?`<button onclick="openWorkspace(${Number(job.id)})" class="bg-blue-600 text-white px-4 py-1.5 rounded-lg text-sm font-bold shadow hover:bg-blue-500">Workspace</button>`:''}
+                            </div>
+                        </div>`).join('');
+            }
+
+            // Update Completed Projects in Jobs Archive & Overview
+            const toggleBtn = document.getElementById('toggle-completed-jobs-btn');
+            if (toggleBtn) toggleBtn.innerText = `View Completed Projects (${completed.length})`;
+
+            const compBoard = document.getElementById('completed-job-board');
+            if (compBoard) {
+                compBoard.innerHTML = completed.length === 0
+                    ? '<p class="text-slate-500 col-span-2 text-sm">No completed projects yet.</p>'
+                    : completed.map(renderCompletedProjectCard).join('');
+            }
+
+            const ovCount = document.getElementById('overview-completed-count');
+            if (ovCount) ovCount.innerText = `${completed.length} Completed`;
+            const ovList = document.getElementById('overview-completed-list');
+            if (ovList) {
+                ovList.innerHTML = completed.length === 0
+                    ? '<p class="text-slate-500 col-span-2 text-sm">Completed projects will appear here once approved.</p>'
+                    : completed.map(renderCompletedProjectCard).join('');
+            }
+
+            refreshWorkspaceSelector();
         }
 
         async function loadPublicJobs(){
-            const jobs=await apiRequest('/api/jobs',{headers:{'Authorization':`Bearer ${getToken()}`}}); const pubBoard = document.getElementById('public-job-board'); if(!pubBoard) return;
-            pubBoard.innerHTML=jobs.length ? jobs.map(j=>`<div class="glass-card p-6 rounded-2xl relative overflow-hidden"><div class="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-purple-500 to-blue-500"></div><div class="flex justify-between items-start mb-2 pl-2"><h3 class="font-bold text-xl text-white">${escapeHtml(j.title)}</h3><span class="bg-green-900/50 border border-green-700/50 text-green-400 font-black px-3 py-1 rounded-full text-sm">₹${Number(j.budget) || 0}</span></div><p class="text-sm text-slate-400 mb-4 pl-2">${escapeHtml(j.description)}</p><div class="bg-slate-800/50 border border-slate-700/50 p-3 rounded-xl mb-4 text-xs text-slate-400 flex justify-between items-center pl-2"><span>👤 <button onclick="viewProfile(${Number(j.buyerId)})" class="font-bold text-blue-400 hover:underline">${escapeHtml(j.buyerName)}</button> <br> 🏫 ${escapeHtml(j.buyerSchool || 'Client')}</span></div><div class="pl-2">${currentUser.isVerified?`<button onclick="openBidModal(${Number(j.id)},${Number(j.budget)})" class="w-full bg-blue-600 text-white font-bold py-2 rounded-xl hover:bg-blue-500">Place Bid</button>`:`<button class="w-full bg-slate-700 text-slate-500 font-bold py-2 rounded-xl" disabled>Awaiting Parent & Admin ID Approval</button>`}</div></div>`).join('') : '<p class="text-slate-500">No projects are currently available.</p>';
+            cachedPublicJobs = await apiRequest('/api/jobs', {headers:{'Authorization':`Bearer ${getToken()}`}});
+            renderFilteredPublicJobs();
+        }
+
+        function renderFilteredPublicJobs() {
+            const pubBoard = document.getElementById('public-job-board');
+            if (!pubBoard) return;
+            const cat = document.getElementById('job-category-filter')?.value || 'ALL';
+            const q = (document.getElementById('job-search-input')?.value || '').trim().toLowerCase();
+            const filtered = cachedPublicJobs.filter(j => {
+                const matchCat = cat === 'ALL' || (j.category || 'Web Development') === cat;
+                const haystack = `${j.title} ${j.description} ${j.skillsRequired || ''} ${j.category || ''}`.toLowerCase();
+                const matchQuery = !q || haystack.includes(q);
+                return matchCat && matchQuery;
+            });
+
+            pubBoard.innerHTML = filtered.length ? filtered.map(j => `
+                <div class="glass-card p-6 rounded-2xl relative overflow-hidden">
+                    <div class="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-purple-500 to-blue-500"></div>
+                    <div class="flex flex-wrap items-center gap-2 mb-2 pl-2">
+                        <span class="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded bg-purple-900/40 text-purple-300 border border-purple-700/40">${escapeHtml(j.category || 'Web Development')}</span>
+                        ${j.timeline ? `<span class="text-[10px] font-semibold px-2.5 py-0.5 rounded bg-slate-800 text-slate-300">⏱ ${escapeHtml(j.timeline)}</span>` : ''}
+                    </div>
+                    <div class="flex justify-between items-start mb-2 pl-2">
+                        <h3 class="font-bold text-xl text-white">${escapeHtml(j.title)}</h3>
+                        <span class="bg-green-900/50 border border-green-700/50 text-green-400 font-black px-3 py-1 rounded-full text-sm">₹${Number(j.budget) || 0}</span>
+                    </div>
+                    <p class="text-sm text-slate-300 mb-3 pl-2 whitespace-pre-line">${escapeHtml(j.description)}</p>
+                    ${j.skillsRequired ? `<p class="text-xs text-sky-300 mb-2 pl-2"><span class="font-bold">Required Skills:</span> ${escapeHtml(j.skillsRequired)}</p>` : ''}
+                    ${j.deliverables ? `<p class="text-xs text-slate-400 mb-3 pl-2"><span class="font-bold text-slate-300">Deliverables:</span> ${escapeHtml(j.deliverables)}</p>` : ''}
+                    <div class="bg-slate-800/50 border border-slate-700/50 p-3 rounded-xl mb-4 text-xs text-slate-400 flex justify-between items-center ml-2">
+                        <span>👤 <button onclick="viewProfile(${Number(j.buyerId)})" class="font-bold text-blue-400 hover:underline">${escapeHtml(j.buyerName)}</button> • 🏫 ${escapeHtml(j.buyerSchool || 'Client')}</span>
+                    </div>
+                    <div class="pl-2">${currentUser.isVerified?`<button onclick="openBidModal(${Number(j.id)},${Number(j.budget)})" class="w-full bg-blue-600 text-white font-bold py-2.5 rounded-xl hover:bg-blue-500">Place Bid</button>`:`<button class="w-full bg-slate-700 text-slate-500 font-bold py-2.5 rounded-xl" disabled>Awaiting Parent & Admin ID Approval</button>`}</div>
+                </div>`).join('') : '<p class="text-slate-500">No projects match your current filter.</p>';
         }
 
         // BIDS
@@ -938,19 +1622,85 @@
                     showToast('Developer hired. Fund the agreed bid in the workspace.');
                     closeModals();
                     await loadMyJobs();
-                    switchUserTab('overview');
+                    switchUserTab('jobs');
                 } catch(error) { reportRequestError(error); }
             });
         }
 
-        // WORKSPACE & DYNAMIC UPI QR / REDIRECT
-        async function openWorkspace(id){ 
-            currentWorkspaceJobId=id; lastQrPayload = ''; switchUserTab('workspace');
-            document.getElementById('ws-placeholder')?.classList.add('hidden'); document.getElementById('ws-content')?.classList.remove('hidden');
+        // WORKSPACE: PROJECT SELECTOR, CHATS / DEV TOOLS SUBTABS, ENTER-TO-SEND, REVISION
+        function refreshWorkspaceSelector() {
+            const sel = document.getElementById('ws-project-selector');
+            if (!sel) return;
+            const activeWorkspaceJobs = cachedMyJobs.filter(j => ['awaiting_payment', 'in_progress', 'in_review'].includes(j.status));
+            if (activeWorkspaceJobs.length === 0) {
+                sel.innerHTML = '<option value="">No ongoing projects</option>';
+                return;
+            }
+            sel.innerHTML = activeWorkspaceJobs.map(j =>
+                `<option value="${Number(j.id)}">${escapeHtml(j.title)} (${escapeHtml(j.status.replace('_', ' ').toUpperCase())})</option>`
+            ).join('');
+            if (currentWorkspaceJobId && activeWorkspaceJobs.some(j => Number(j.id) === Number(currentWorkspaceJobId))) {
+                sel.value = String(currentWorkspaceJobId);
+            }
+        }
+
+        function onWorkspaceProjectSelect(val) {
+            const id = Number(val);
+            if (id) openWorkspace(id);
+        }
+
+        async function initWorkspaceTab() {
+            await loadMyJobs();
+            const activeWorkspaceJobs = cachedMyJobs.filter(j => ['awaiting_payment', 'in_progress', 'in_review'].includes(j.status));
+            if (activeWorkspaceJobs.length === 0) {
+                currentWorkspaceJobId = null;
+                document.getElementById('ws-placeholder')?.classList.remove('hidden');
+                document.getElementById('ws-content')?.classList.add('hidden');
+                return;
+            }
+            const targetId = (currentWorkspaceJobId && activeWorkspaceJobs.some(j => Number(j.id) === Number(currentWorkspaceJobId)))
+                ? currentWorkspaceJobId
+                : activeWorkspaceJobs[0].id;
+            await openWorkspace(targetId, true);
+        }
+
+        function switchWorkspaceSubTab(sub) {
+            const chatPanel = document.getElementById('ws-panel-chats');
+            const toolsPanel = document.getElementById('ws-panel-tools');
+            const chatBtn = document.getElementById('ws-subtab-chats');
+            const toolsBtn = document.getElementById('ws-subtab-tools');
+            if (sub === 'tools') {
+                chatPanel?.classList.add('hidden');
+                toolsPanel?.classList.remove('hidden');
+                toolsBtn.className = 'px-4 py-1.5 rounded-xl text-xs font-bold bg-blue-600 text-white transition';
+                chatBtn.className = 'px-4 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition';
+            } else {
+                toolsPanel?.classList.add('hidden');
+                chatPanel?.classList.remove('hidden');
+                chatBtn.className = 'px-4 py-1.5 rounded-xl text-xs font-bold bg-blue-600 text-white transition';
+                toolsBtn.className = 'px-4 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition';
+            }
+        }
+
+        function handleWorkspaceKeydown(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendWorkspaceMessage();
+            }
+        }
+
+        async function openWorkspace(id, alreadyOnTab = false){ 
+            currentWorkspaceJobId = Number(id);
+            lastQrPayload = '';
+            if (!alreadyOnTab) switchUserTab('workspace');
+            refreshWorkspaceSelector();
+            document.getElementById('ws-placeholder')?.classList.add('hidden');
+            document.getElementById('ws-content')?.classList.remove('hidden');
+            switchWorkspaceSubTab('chats');
             try {
                 await loadWorkspaceData();
                 if(chatInterval) clearInterval(chatInterval);
-                chatInterval=setInterval(() => loadWorkspaceData().catch(reportRequestError),3000);
+                chatInterval = setInterval(() => loadWorkspaceData().catch(reportRequestError), 3000);
             } catch(error) { reportRequestError(error); }
         }
 
@@ -1011,16 +1761,36 @@
             const {job,messages}=await apiRequest(`/api/jobs/${currentWorkspaceJobId}/workspace`,{headers:{'Authorization':`Bearer ${getToken()}`}});
             
             const titleEl = document.getElementById('ws-title'); if(titleEl) titleEl.innerText=job.title; 
+            const metaEl = document.getElementById('ws-meta-line');
+            if (metaEl) metaEl.innerText = `${job.category || 'Web Development'} • Budget: ₹${Number(job.budget) || 0}${job.timeline ? ` • Timeline: ${job.timeline}` : ''}`;
+
+            document.getElementById('ws-brief-category').innerText = job.category || 'Web Development';
+            document.getElementById('ws-brief-timeline').innerText = `⏱ ${job.timeline || 'Flexible'}`;
+            document.getElementById('ws-brief-budget').innerText = `₹${Number(job.budget) || 0}`;
+            document.getElementById('ws-brief-deliverables').innerText = job.deliverables
+                ? `Deliverables: ${job.deliverables}`
+                : job.description;
+
+            const revAlert = document.getElementById('ws-revision-alert');
+            if (job.revisionNote && job.status === 'in_progress') {
+                revAlert?.classList.remove('hidden');
+                document.getElementById('ws-revision-note-text').innerText = job.revisionNote;
+            } else {
+                revAlert?.classList.add('hidden');
+            }
+
             const se=document.getElementById('ws-status'); if(se) { se.innerText=job.status.replace('_',' '); se.className=`px-3 py-1 rounded-full text-xs font-black tracking-wide uppercase ${getStatusColor(job.status)}`; }
             
             const cb=document.getElementById('ws-chat-box'); 
             if(cb) {
-                const iab=cb.scrollHeight-cb.scrollTop===cb.clientHeight; 
-                cb.innerHTML=messages.map(m=>`<div class="flex flex-col ${Number(m.senderId)===Number(currentUser.id)?'items-end':'items-start'}"><span class="text-[10px] text-slate-500 mb-1 px-1">${escapeHtml(m.senderName)}</span><div class="px-4 py-2 rounded-2xl max-w-[80%] ${Number(m.senderId)===Number(currentUser.id)?'bg-blue-600 text-white rounded-br-none':'bg-slate-800 text-slate-200 border border-slate-700 rounded-bl-none'}"><p class="text-sm">${escapeHtml(m.text)}</p></div></div>`).join('');
+                const iab=cb.scrollHeight-cb.scrollTop<=cb.clientHeight+40; 
+                cb.innerHTML=messages.length === 0
+                    ? '<p class="text-center text-xs text-slate-500 py-8">No messages yet. Say hello to start collaborating!</p>'
+                    : messages.map(m=>`<div class="flex flex-col ${Number(m.senderId)===Number(currentUser.id)?'items-end':'items-start'}"><span class="text-[10px] text-slate-500 mb-1 px-1">${escapeHtml(m.senderName)}</span><div class="px-4 py-2 rounded-2xl max-w-[80%] ${Number(m.senderId)===Number(currentUser.id)?'bg-blue-600 text-white rounded-br-none':'bg-slate-800 text-slate-200 border border-slate-700 rounded-bl-none'}"><p class="text-sm whitespace-pre-wrap">${escapeHtml(m.text)}</p></div></div>`).join('');
                 if(iab) cb.scrollTop=cb.scrollHeight; 
             }
             
-            ['ws-dev-actions', 'ws-buyer-actions', 'ws-deliverable-box', 'ws-review-box', 'ws-payment-box', 'ws-buyer-payment-waiting', 'ws-dev-payment-waiting', 'ws-dev-funding-waiting', 'ws-dev-review-waiting', 'ws-dev-payout-area'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
+            ['ws-dev-actions', 'ws-completed-summary', 'ws-buyer-actions', 'ws-deliverable-box', 'ws-review-box', 'ws-payment-box', 'ws-buyer-payment-waiting', 'ws-dev-payment-waiting', 'ws-dev-funding-waiting', 'ws-dev-review-waiting', 'ws-dev-payout-area'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
 
             if(job.status === 'awaiting_payment') {
                 if(currentUser.role === 'buyer') {
@@ -1036,7 +1806,12 @@
                 return;
             }
             if(job.status==='completed'){ 
-                const bx=currentUser.role==='buyer'?'ws-buyer-actions':'ws-dev-actions'; document.getElementById(bx)?.classList.remove('hidden'); document.getElementById('ws-deliverable-box')?.classList.remove('hidden'); const link = document.getElementById('ws-deliverable-link'); if(link) link.href=safeHttpUrl(job.deliverableUrl);
+                document.getElementById('ws-completed-summary')?.classList.remove('hidden');
+                if (job.deliverableUrl) {
+                    document.getElementById('ws-deliverable-box')?.classList.remove('hidden');
+                    const link = document.getElementById('ws-deliverable-link');
+                    if(link) link.href = safeHttpUrl(job.deliverableUrl);
+                }
                 if(currentUser.role === 'developer') {
                     const payoutArea = document.getElementById('ws-dev-payout-area');
                     payoutArea.classList.remove('hidden');
@@ -1054,9 +1829,24 @@
         }
         
         async function sendWorkspaceMessage(){ const i=document.getElementById('ws-msg-input'); const t=i.value.trim(); if(!t) return; try { await apiRequest(`/api/jobs/${currentWorkspaceJobId}/messages`,{method:'POST',headers:Object.assign({'Authorization':`Bearer ${getToken()}`}, apiHeaders),body:JSON.stringify({text:t})}); i.value=''; await loadWorkspaceData(); } catch(error) { reportRequestError(error); } }
-        async function submitWork(){ const u=document.getElementById('ws-submit-url').value.trim(); if(!u) return showToast('Enter a delivery URL.','error'); try { await apiRequest(`/api/jobs/${currentWorkspaceJobId}/submit`,{method:'POST',headers:Object.assign({'Authorization':`Bearer ${getToken()}`}, apiHeaders),body:JSON.stringify({url:u})}); showToast('Work submitted!'); await loadWorkspaceData(); await loadMyJobs(); switchUserTab('overview'); } catch(error) { reportRequestError(error); } }
-        async function completeJob(){ const s=document.getElementById('ws-review-score').value, r=document.getElementById('ws-review-text').value.trim(); if(!r) return showToast('Write a review.','error'); try { await apiRequest(`/api/jobs/${currentWorkspaceJobId}/complete`,{method:'POST',headers:Object.assign({'Authorization':`Bearer ${getToken()}`}, apiHeaders),body:JSON.stringify({score:s,review:r})}); showToast('Project completed!'); await loadWorkspaceData(); await loadMyJobs(); switchUserTab('overview'); } catch(error) { reportRequestError(error); } }
-        async function requestProjectPayout(id) { try { await apiRequest(`/api/jobs/${Number(id)}/request-payout`, { method: 'POST', headers: Object.assign({'Authorization': `Bearer ${getToken()}`}, apiHeaders) }); showToast('Payout requested.'); await loadWorkspaceData(); } catch(error) { reportRequestError(error); } }
+        async function submitWork(){ const u=document.getElementById('ws-submit-url').value.trim(); if(!u) return showToast('Enter a delivery URL.','error'); try { await apiRequest(`/api/jobs/${currentWorkspaceJobId}/submit`,{method:'POST',headers:Object.assign({'Authorization':`Bearer ${getToken()}`}, apiHeaders),body:JSON.stringify({url:u})}); document.getElementById('ws-submit-url').value=''; showToast('Work submitted for buyer review!'); await loadWorkspaceData(); await loadMyJobs(); } catch(error) { reportRequestError(error); } }
+        async function requestProjectRevision(){
+            const note = document.getElementById('ws-revision-note-input').value.trim();
+            if (!note) return showToast('Please describe what changes are needed.', 'error');
+            try {
+                await apiRequest(`/api/jobs/${currentWorkspaceJobId}/request-revision`, {
+                    method: 'POST',
+                    headers: Object.assign({'Authorization': `Bearer ${getToken()}`}, apiHeaders),
+                    body: JSON.stringify({ note })
+                });
+                document.getElementById('ws-revision-note-input').value = '';
+                showToast('Revision requested! Sent back to developer.');
+                await loadWorkspaceData();
+                await loadMyJobs();
+            } catch(error) { reportRequestError(error); }
+        }
+        async function completeJob(){ const s=document.getElementById('ws-review-score').value, r=document.getElementById('ws-review-text').value.trim(); if(!r) return showToast('Write a review.','error'); try { await apiRequest(`/api/jobs/${currentWorkspaceJobId}/complete`,{method:'POST',headers:Object.assign({'Authorization':`Bearer ${getToken()}`}, apiHeaders),body:JSON.stringify({score:s,review:r})}); document.getElementById('ws-review-text').value=''; showToast('Project approved & completed!'); currentWorkspaceJobId = null; await loadMyJobs(); switchUserTab('overview'); } catch(error) { reportRequestError(error); } }
+        async function requestProjectPayout(id) { try { await apiRequest(`/api/jobs/${Number(id)}/request-payout`, { method: 'POST', headers: Object.assign({'Authorization': `Bearer ${getToken()}`}, apiHeaders) }); showToast('Payout requested to Parent UPI.'); await loadMyJobs(); } catch(error) { reportRequestError(error); } }
         function safeHttpUrl(value){ try { const url = new URL(value); return url.protocol === 'https:' ? url.href : '#'; } catch { return '#'; } }
 
         // Securely fetch and open protected student ID image via admin token
@@ -1091,6 +1881,37 @@
             document.getElementById(`view-${tabName}`)?.classList.remove('hidden');
             const activeBtn = document.getElementById(`tab-${tabName}`); if(activeBtn) { activeBtn.classList.remove('text-slate-400'); activeBtn.classList.add('border-b-2', 'border-blue-500', 'bg-slate-800/50', 'text-white'); }
             loadAdminData().catch(reportRequestError);
+        }
+
+        async function publishAdminAnnouncement() {
+            const title = document.getElementById('admin-ann-title').value.trim();
+            const message = document.getElementById('admin-ann-message').value.trim();
+            const sendEmailBlast = document.getElementById('admin-ann-email-blast').checked;
+            if (!title || !message) return showToast('Enter announcement title and message.', 'error');
+            try {
+                const res = await apiRequest('/api/admin/announcements', {
+                    method: 'POST',
+                    headers: Object.assign({'Authorization': `Bearer ${getToken()}`}, apiHeaders),
+                    body: JSON.stringify({ title, message, sendEmailBlast })
+                });
+                document.getElementById('admin-ann-title').value = '';
+                document.getElementById('admin-ann-message').value = '';
+                showToast(`Announcement published${sendEmailBlast ? ` & emailed to ${res.emailedCount || 0} users` : ''}!`);
+                await loadAdminData();
+            } catch (error) { reportRequestError(error); }
+        }
+
+        async function deleteAdminAnnouncement(id) {
+            customConfirm('Delete Announcement?', 'Remove this announcement from the platform?', async () => {
+                try {
+                    await apiRequest(`/api/admin/announcements/${Number(id)}`, {
+                        method: 'DELETE',
+                        headers: { 'Authorization': `Bearer ${getToken()}` }
+                    });
+                    showToast('Announcement deleted.');
+                    await loadAdminData();
+                } catch (error) { reportRequestError(error); }
+            });
         }
 
         async function loadAdminData(){ 
@@ -1138,6 +1959,23 @@
             const compList = document.getElementById('admin-completed-payouts-list');
             if(compList) compList.innerHTML=(bank.completedPayouts || []).length===0?`<tr><td colspan="4" class="p-4 text-center text-slate-500">No completed payouts yet.</td></tr>`:bank.completedPayouts.map(c=>`<tr><td class="p-4 text-white font-bold">${escapeHtml(c.title)}<br><span class="text-xs text-slate-400 font-normal">Buyer: ${escapeHtml(c.buyerName)}</span></td><td class="p-4 text-slate-300">${escapeHtml(c.devName)}<br><span class="text-xs font-mono text-slate-400">${escapeHtml(c.upiId||'N/A')}</span></td><td class="p-4 text-xs text-slate-300">₹${Number(c.budget) || 0} (UTR: ${escapeHtml(c.fundedUtr || '—')})<br><span class="text-slate-400">${escapeHtml(formatTimestamp(c.fundedAt))}</span></td><td class="p-4 text-xs text-green-400">₹${Number(c.budget) - Math.floor(Number(c.budget) * 0.1)} (UTR: ${escapeHtml(c.paidOutUtr || '—')})<br><span class="text-slate-400">${escapeHtml(formatTimestamp(c.paidOutAt))}</span></td></tr>`).join('');
 
+            const anns = await apiRequest('/api/announcements', {headers:{'Authorization':`Bearer ${getToken()}`}});
+            const annList = document.getElementById('admin-announcements-list');
+            if (annList) {
+                annList.innerHTML = anns.length === 0
+                    ? '<p class="text-slate-500 text-sm">No announcements published yet.</p>'
+                    : anns.map(a => `
+                        <div class="glass-card p-5 rounded-2xl border border-slate-700 flex justify-between items-start gap-4">
+                            <div>
+                                <h4 class="font-bold text-white">${escapeHtml(a.title)}</h4>
+                                <p class="text-xs text-slate-400 mb-2">${escapeHtml(formatTimestamp(a.createdAt))}</p>
+                                <p class="text-sm text-slate-300 whitespace-pre-line">${escapeHtml(a.message)}</p>
+                            </div>
+                            <button onclick="deleteAdminAnnouncement(${Number(a.id)})" class="text-xs text-red-400 hover:underline font-bold shrink-0">Delete</button>
+                        </div>
+                    `).join('');
+            }
+
             const fbs=await apiRequest('/api/admin/feedbacks',{headers:{'Authorization':`Bearer ${getToken()}`}});
             const fbList = document.getElementById('admin-feedbacks-list');
             if(fbList) fbList.innerHTML=fbs.length===0?`<tr><td colspan="3" class="p-4 text-center text-slate-500">No feedback.</td></tr>`:fbs.map(f=>`<tr><td class="p-4"><p class="font-bold text-white">${escapeHtml(f.name)}</p></td><td class="p-4 text-blue-300 font-bold">${escapeHtml(f.type)}</td><td class="p-4 text-slate-300">${escapeHtml(f.message)}</td></tr>`).join('');
@@ -1150,20 +1988,29 @@
         async function approveUser(id){ try { await apiRequest(`/api/admin/verify/${Number(id)}`,{method:'POST',headers:Object.assign({'Authorization':`Bearer ${getToken()}`}, apiHeaders)}); showToast('School ID Approved!'); await loadAdminData(); } catch(error) { reportRequestError(error); } }
         async function rejectUser(id){ try { await apiRequest(`/api/admin/reject/${Number(id)}`,{method:'POST',headers:Object.assign({'Authorization':`Bearer ${getToken()}`}, apiHeaders)}); showToast('ID card rejected.'); await loadAdminData(); } catch(error) { reportRequestError(error); } }
         async function adminDeleteUser(id){ customConfirm("Delete User?", "Are you sure? This deletes them permanently.", async () => { try { await apiRequest(`/api/admin/users/${Number(id)}`,{method:'DELETE',headers:{'Authorization':`Bearer ${getToken()}`}}); showToast('User deleted.'); await loadAdminData(); } catch(error) { reportRequestError(error); } }); }
-        async function confirmFunding(id) {
-            if(!confirm('Confirm that the transfer has been verified in the escrow account?')) return;
-            try {
-                await apiRequest(`/api/admin/verify-funding/${Number(id)}`, {method:'POST', headers:{'Authorization':`Bearer ${getToken()}`}});
-                showToast('Funding verified. The project can now start.');
-                await loadAdminData();
-            } catch(error) { reportRequestError(error); }
+        function confirmFunding(id) {
+            customConfirm("Verify Escrow Funding?", "Confirm that the buyer's 12-digit UTR payment has been received in the escrow account?", async () => {
+                try {
+                    await apiRequest(`/api/admin/verify-funding/${Number(id)}`, {method:'POST', headers:{'Authorization':`Bearer ${getToken()}`}});
+                    showToast('Funding verified. The project can now start.');
+                    await loadAdminData();
+                } catch(error) { reportRequestError(error); }
+            });
         }
         
-        async function payJob(id){ 
-            const utr = prompt("Enter the 12-digit UTR for this payout:");
-            if(!/^[0-9]{12}$/.test(utr || '')) return showToast("Valid 12-digit UTR required", "error");
+        function payJob(id){ 
+            document.getElementById('admin-pay-job-id').value = Number(id);
+            document.getElementById('admin-pay-utr-input').value = '';
+            document.getElementById('admin-pay-modal')?.classList.remove('hidden');
+        }
+
+        async function submitAdminPayoutUtr() {
+            const id = Number(document.getElementById('admin-pay-job-id').value);
+            const utr = document.getElementById('admin-pay-utr-input').value.trim();
+            if(!/^[0-9]{12}$/.test(utr)) return showToast("Valid 12-digit UTR required", "error");
             try {
-                await apiRequest(`/api/admin/pay-job/${Number(id)}`, {method:'POST', headers:Object.assign({'Authorization':`Bearer ${getToken()}`}, apiHeaders), body: JSON.stringify({utr})});
+                await apiRequest(`/api/admin/pay-job/${id}`, {method:'POST', headers:Object.assign({'Authorization':`Bearer ${getToken()}`}, apiHeaders), body: JSON.stringify({utr})});
+                closeModals();
                 showToast('Developer payment recorded with timestamp.');
                 await loadAdminData();
             } catch(error) { reportRequestError(error); }
