@@ -69,7 +69,7 @@ async function sendEmail(message) {
     return transporter.sendMail({ from: GMAIL_EMAIL, ...message });
 }
 
-// --- GOOGLE DRIVE STORAGE SETUP (OAuth2 for Personal Gmail Drive) ---
+// --- GOOGLE DRIVE STORAGE SETUP ---
 const GOOGLE_DRIVE_CLIENT_ID = process.env.GOOGLE_DRIVE_CLIENT_ID;
 const GOOGLE_DRIVE_CLIENT_SECRET = process.env.GOOGLE_DRIVE_CLIENT_SECRET;
 const GOOGLE_DRIVE_REFRESH_TOKEN = process.env.GOOGLE_DRIVE_REFRESH_TOKEN;
@@ -89,7 +89,7 @@ if (GOOGLE_DRIVE_CLIENT_ID && GOOGLE_DRIVE_CLIENT_SECRET && GOOGLE_DRIVE_REFRESH
 const localFallbackUploadDir = path.join(__dirname, 'private_uploads');
 const legacyUploadDir = path.join(__dirname, 'public', 'uploads');
 
-async function storeIdCardFile(file) {
+async function storeUploadedImage(file) {
     const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
     const safeName = `${crypto.randomBytes(16).toString('hex')}${ext}`;
 
@@ -138,13 +138,41 @@ async function removeStoredFile(storedRef) {
     }
 }
 
+async function streamStoredImage(storedRef, res, next) {
+    if (!storedRef) return res.status(404).send('Image not found.');
+    if (storedRef.startsWith('gdrive:')) {
+        if (!driveClient) return res.status(503).send('Google Drive credentials are not configured on this server.');
+        const fileId = storedRef.slice('gdrive:'.length);
+        if (!/^[a-zA-Z0-9_-]+$/.test(fileId)) return res.status(400).send('Invalid Drive file ID.');
+
+        const meta = await driveClient.files.get({ fileId, fields: 'mimeType,name' });
+        const streamRes = await driveClient.files.get({ fileId, alt: 'media' }, { responseType: 'stream' });
+        res.setHeader('Content-Type', meta.data.mimeType || 'image/jpeg');
+        res.setHeader('Cache-Control', 'private, max-age=300');
+        streamRes.data.on('error', (err) => next(err));
+        return streamRes.data.pipe(res);
+    }
+
+    const filename = path.basename(storedRef);
+    if (!/^[a-f0-9]{32}\.(?:jpg|jpeg|png|webp)$/i.test(filename)) {
+        return res.status(400).send('Invalid file reference.');
+    }
+    for (const dir of [localFallbackUploadDir, legacyUploadDir]) {
+        const fullPath = path.join(dir, filename);
+        if (fs.existsSync(fullPath)) {
+            return res.sendFile(fullPath);
+        }
+    }
+    return res.status(404).send('Image file missing.');
+}
+
 app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static('public'));
 
-// Health & readiness probe for cloud hosting platforms (Render, Railway, Fly.io)
+// Health probe
 app.get('/api/health', async (req, res) => {
     let dbConnected = false;
     try {
@@ -166,13 +194,12 @@ app.get('/api/health', async (req, res) => {
     });
 });
 
-// Memory storage so uploaded School IDs stream directly into Google Drive without touching disk
 const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: 5 * 1024 * 1024 },
     fileFilter: (req, file, cb) => {
         if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
-            return cb(new Error('Only JPEG, PNG, and WebP ID images are accepted.'));
+            return cb(new Error('Only JPEG, PNG, and WebP images are accepted.'));
         }
         cb(null, true);
     }
@@ -188,6 +215,7 @@ let reportsCol;
 let messagesCol;
 let feedbacksCol;
 let followsCol;
+let announcementsCol;
 let countersCol;
 
 async function nextSequence(name) {
@@ -204,6 +232,17 @@ function parseIntId(raw) {
     return Number.isSafeInteger(num) && num > 0 ? num : null;
 }
 
+const JOB_CATEGORIES = [
+    'Web Development',
+    'Mobile App',
+    'Discord / Telegram Bot',
+    'UI/UX & Graphic Design',
+    'Video Editing & 3D',
+    'Python / Automation',
+    'Game Development',
+    'Other'
+];
+
 async function initializeDatabase() {
     await mongoClient.connect();
     db = mongoClient.db(DB_NAME);
@@ -214,9 +253,9 @@ async function initializeDatabase() {
     messagesCol = db.collection('messages');
     feedbacksCol = db.collection('feedbacks');
     followsCol = db.collection('follows');
+    announcementsCol = db.collection('announcements');
     countersCol = db.collection('counters');
 
-    // Drop legacy single-field unique indexes on email/phone if present so one email/phone can hold 1 developer + 1 buyer account
     await usersCol.dropIndex('email_1').catch(() => {});
     await usersCol.dropIndex('phone_1').catch(() => {});
 
@@ -229,6 +268,7 @@ async function initializeDatabase() {
         usersCol.createIndex({ resetToken: 1 }, { sparse: true }),
         jobsCol.createIndex({ id: 1 }, { unique: true }),
         jobsCol.createIndex({ status: 1 }),
+        jobsCol.createIndex({ category: 1 }),
         jobsCol.createIndex({ buyerId: 1 }),
         jobsCol.createIndex({ developerId: 1 }),
         bidsCol.createIndex({ id: 1 }, { unique: true }),
@@ -237,6 +277,7 @@ async function initializeDatabase() {
         messagesCol.createIndex({ jobId: 1, createdAt: 1 }),
         reportsCol.createIndex({ id: 1 }, { unique: true }),
         feedbacksCol.createIndex({ id: 1 }, { unique: true }),
+        announcementsCol.createIndex({ id: 1 }, { unique: true }),
         followsCol.createIndex({ followerId: 1, followingId: 1 }, { unique: true })
     ]);
 
@@ -360,7 +401,6 @@ app.post('/api/register', upload.single('idCard'), async (req, res, next) => {
         }
 
         const normalizedEmail = email.trim().toLowerCase();
-        // Allow one email & phone to hold at most ONE developer account and ONE buyer account
         const existingSameRole = await usersCol.findOne({
             role,
             $or: [{ email: normalizedEmail }, { phone }]
@@ -372,7 +412,7 @@ app.post('/api/register', upload.single('idCard'), async (req, res, next) => {
         }
 
         if (req.file) {
-            storedIdRef = await storeIdCardFile(req.file);
+            storedIdRef = await storeUploadedImage(req.file);
         }
 
         const hash = await bcrypt.hash(password, 12);
@@ -394,6 +434,11 @@ app.post('/api/register', upload.single('idCard'), async (req, res, next) => {
             schoolName: finalSchool,
             gradeOrYear: isMinorAccount ? gradeOrYear.trim() : null,
             idCardUrl: storedIdRef,
+            profilePhotoUrl: null,
+            bio: '',
+            portfolioItems: [],
+            notifyChatEmail: true,
+            notifyAnnouncementEmail: true,
             upiId: null,
             walletBalance: 0,
             isEmailVerified: 0,
@@ -595,6 +640,133 @@ app.post('/api/reset-password', async (req, res, next) => {
     }
 });
 
+// --- PROFILE PHOTO, PORTFOLIO, BIO & PREFERENCES ---
+app.post('/api/profile/photo', authenticate, upload.single('photo'), async (req, res, next) => {
+    let uploadedRef = null;
+    try {
+        if (!req.file) return res.status(400).json({ error: 'Choose a JPEG, PNG, or WebP profile photo.' });
+        const user = await usersCol.findOne({ id: req.user.id });
+        if (!user) return res.status(404).json({ error: 'User not found.' });
+
+        uploadedRef = await storeUploadedImage(req.file);
+        const oldPhoto = user.profilePhotoUrl;
+        await usersCol.updateOne({ id: req.user.id }, { $set: { profilePhotoUrl: uploadedRef } });
+        if (oldPhoto && oldPhoto !== uploadedRef) {
+            await removeStoredFile(oldPhoto);
+        }
+        res.json({ success: true, hasProfilePhoto: true });
+    } catch (error) {
+        if (uploadedRef) await removeStoredFile(uploadedRef);
+        next(error);
+    }
+});
+
+app.delete('/api/profile/photo', authenticate, async (req, res, next) => {
+    try {
+        const user = await usersCol.findOne({ id: req.user.id });
+        if (user?.profilePhotoUrl) {
+            await removeStoredFile(user.profilePhotoUrl);
+            await usersCol.updateOne({ id: req.user.id }, { $set: { profilePhotoUrl: null } });
+        }
+        res.json({ success: true });
+    } catch (error) {
+        next(error);
+    }
+});
+
+app.get('/api/users/:id/photo', authenticate, async (req, res, next) => {
+    try {
+        const userId = parseIntId(req.params.id);
+        const user = userId ? await usersCol.findOne({ id: userId }, { projection: { profilePhotoUrl: 1 } }) : null;
+        if (!user?.profilePhotoUrl) return res.status(404).send('No profile photo.');
+        return streamStoredImage(user.profilePhotoUrl, res, next);
+    } catch (error) {
+        next(error);
+    }
+});
+
+app.post('/api/profile/bio', authenticate, async (req, res, next) => {
+    try {
+        const bio = String(req.body.bio ?? '').trim();
+        if (bio.length > 600) return res.status(400).json({ error: 'Bio must be 600 characters or fewer.' });
+        await usersCol.updateOne({ id: req.user.id }, { $set: { bio } });
+        res.json({ success: true, bio });
+    } catch (error) {
+        next(error);
+    }
+});
+
+app.post('/api/profile/portfolio', authenticate, async (req, res, next) => {
+    try {
+        const title = String(req.body.title ?? '').trim();
+        const description = String(req.body.description ?? '').trim();
+        const rawUrl = String(req.body.url ?? '').trim();
+        const techStack = String(req.body.techStack ?? '').trim();
+
+        if (!title || title.length > 100) return res.status(400).json({ error: 'Project title is required (max 100 chars).' });
+        if (description.length > 500) return res.status(400).json({ error: 'Description must be 500 characters or fewer.' });
+        if (techStack.length > 120) return res.status(400).json({ error: 'Tech stack must be 120 characters or fewer.' });
+
+        let cleanUrl = null;
+        if (rawUrl) {
+            let parsed;
+            try {
+                parsed = new URL(rawUrl);
+            } catch {
+                return res.status(400).json({ error: 'Enter a valid HTTPS project URL.' });
+            }
+            if (parsed.protocol !== 'https:') {
+                return res.status(400).json({ error: 'Portfolio links must use HTTPS.' });
+            }
+            cleanUrl = parsed.href;
+        }
+
+        const user = await usersCol.findOne({ id: req.user.id }, { projection: { portfolioItems: 1 } });
+        const currentItems = Array.isArray(user?.portfolioItems) ? user.portfolioItems : [];
+        if (currentItems.length >= 12) {
+            return res.status(400).json({ error: 'Maximum of 12 portfolio items allowed.' });
+        }
+
+        const item = {
+            id: crypto.randomBytes(8).toString('hex'),
+            title,
+            description,
+            url: cleanUrl,
+            techStack,
+            createdAt: new Date().toISOString()
+        };
+        await usersCol.updateOne({ id: req.user.id }, { $push: { portfolioItems: item } });
+        res.json({ success: true, item });
+    } catch (error) {
+        next(error);
+    }
+});
+
+app.delete('/api/profile/portfolio/:itemId', authenticate, async (req, res, next) => {
+    try {
+        const itemId = String(req.params.itemId || '');
+        if (!/^[a-f0-9]{16}$/.test(itemId)) return res.status(400).json({ error: 'Invalid portfolio item.' });
+        await usersCol.updateOne({ id: req.user.id }, { $pull: { portfolioItems: { id: itemId } } });
+        res.json({ success: true });
+    } catch (error) {
+        next(error);
+    }
+});
+
+app.post('/api/profile/notifications', authenticate, async (req, res, next) => {
+    try {
+        const notifyChatEmail = Boolean(req.body.notifyChatEmail);
+        const notifyAnnouncementEmail = Boolean(req.body.notifyAnnouncementEmail);
+        await usersCol.updateOne(
+            { id: req.user.id },
+            { $set: { notifyChatEmail, notifyAnnouncementEmail } }
+        );
+        res.json({ success: true, notifyChatEmail, notifyAnnouncementEmail });
+    } catch (error) {
+        next(error);
+    }
+});
+
 // Profile Editing & Data
 app.post('/api/profile/edit', authenticate, upload.single('idCard'), async (req, res, next) => {
     let newlyUploadedRef = null;
@@ -625,7 +797,7 @@ app.post('/api/profile/edit', authenticate, upload.single('idCard'), async (req,
         }
 
         if (req.file) {
-            newlyUploadedRef = await storeIdCardFile(req.file);
+            newlyUploadedRef = await storeUploadedImage(req.file);
         }
 
         const isMinor = requiresMinorVerification(user.role, calculateAge(user.dob));
@@ -741,6 +913,7 @@ app.delete('/api/account', authenticate, async (req, res, next) => {
         await followsCol.deleteMany({ $or: [{ followerId: req.user.id }, { followingId: req.user.id }] });
         await usersCol.deleteOne({ id: req.user.id });
         if (user?.idCardUrl) await removeStoredFile(user.idCardUrl);
+        if (user?.profilePhotoUrl) await removeStoredFile(user.profilePhotoUrl);
         res.json({ success: true });
     } catch (error) {
         next(error);
@@ -769,6 +942,12 @@ app.get('/api/me', authenticate, async (req, res, next) => {
         user.age = calculateAge(user.dob);
         user.requiresMinorVerification = requiresMinorVerification(user.role, user.age);
         user.upiId = user.upiId || user.parent_upi_id;
+        user.hasProfilePhoto = Boolean(user.profilePhotoUrl);
+        user.notifyChatEmail = user.notifyChatEmail !== false;
+        user.notifyAnnouncementEmail = user.notifyAnnouncementEmail !== false;
+        delete user.profilePhotoUrl;
+        delete user.idCardUrl;
+
         res.json({
             ...user,
             escrowUpiId: process.env.ESCROW_UPI_ID || null,
@@ -845,18 +1024,54 @@ app.get('/api/profile/:id', authenticate, async (req, res, next) => {
         if (!targetId) return res.status(404).json({ error: 'User not found' });
         const user = await usersCol.findOne(
             { id: targetId },
-            { projection: { _id: 0, id: 1, name: 1, schoolName: 1, gradeOrYear: 1, role: 1 } }
+            { projection: { _id: 0, id: 1, name: 1, schoolName: 1, gradeOrYear: 1, role: 1, bio: 1, portfolioItems: 1, profilePhotoUrl: 1 } }
         );
         if (!user) return res.status(404).json({ error: 'User not found' });
 
-        const [reviews, followers, following, isF] = await Promise.all([
+        const [reviews, followerDocs, followingDocs, isF] = await Promise.all([
             jobsCol.find({ developerId: targetId, status: 'completed' }).project({ _id: 0, title: 1, reviewScore: 1, reviewText: 1 }).toArray(),
-            followsCol.countDocuments({ followingId: targetId }),
-            followsCol.countDocuments({ followerId: targetId }),
+            followsCol.find({ followingId: targetId }).toArray(),
+            followsCol.find({ followerId: targetId }).toArray(),
             followsCol.findOne({ followerId: req.user.id, followingId: targetId })
         ]);
+
+        const followerIds = followerDocs.map((f) => f.followerId);
+        const followingIds = followingDocs.map((f) => f.followingId);
+        const relatedIds = [...new Set([...followerIds, ...followingIds])];
+        const relatedUsers = relatedIds.length
+            ? await usersCol.find(
+                { id: { $in: relatedIds } },
+                { projection: { _id: 0, id: 1, name: 1, role: 1, schoolName: 1, profilePhotoUrl: 1 } }
+            ).toArray()
+            : [];
+        const userMap = new Map(relatedUsers.map((u) => [u.id, {
+            id: u.id,
+            name: u.name,
+            role: u.role,
+            schoolName: u.schoolName || '',
+            hasProfilePhoto: Boolean(u.profilePhotoUrl)
+        }]));
+
+        const followersList = followerIds.map((id) => userMap.get(id)).filter(Boolean);
+        const followingList = followingIds.map((id) => userMap.get(id)).filter(Boolean);
+
         const avgRating = reviews.length > 0 ? (reviews.reduce((acc, r) => acc + (r.reviewScore || 0), 0) / reviews.length).toFixed(1) : 0;
-        res.json({ ...user, reviews, avgRating, followers, following, isFollowing: Boolean(isF) });
+        const hasProfilePhoto = Boolean(user.profilePhotoUrl);
+        delete user.profilePhotoUrl;
+
+        res.json({
+            ...user,
+            bio: user.bio || '',
+            portfolioItems: Array.isArray(user.portfolioItems) ? user.portfolioItems : [],
+            hasProfilePhoto,
+            reviews,
+            avgRating,
+            followers: followersList.length,
+            following: followingList.length,
+            followersList,
+            followingList,
+            isFollowing: Boolean(isF)
+        });
     } catch (error) {
         next(error);
     }
@@ -884,18 +1099,19 @@ app.get('/api/stats', authenticate, async (req, res, next) => {
         if (req.user.role === 'developer') {
             const [completed, ongoing, proposals] = await Promise.all([
                 jobsCol.find({ developerId: req.user.id, status: 'completed' }).toArray(),
-                jobsCol.countDocuments({ developerId: req.user.id, status: { $in: ['in_progress', 'in_review'] } }),
+                jobsCol.countDocuments({ developerId: req.user.id, status: { $in: ['awaiting_payment', 'in_progress', 'in_review'] } }),
                 bidsCol.countDocuments({ developerId: req.user.id })
             ]);
             const earnings = completed.reduce((sum, j) => sum + (j.budget - Math.floor(j.budget * 0.1)), 0);
-            return res.json({ earnings, ongoing, proposals });
+            return res.json({ earnings, ongoing, completedCount: completed.length, proposals });
         } else {
-            const [posted, completed] = await Promise.all([
+            const [posted, ongoing, completed] = await Promise.all([
                 jobsCol.countDocuments({ buyerId: req.user.id }),
+                jobsCol.countDocuments({ buyerId: req.user.id, status: { $in: ['open', 'awaiting_payment', 'in_progress', 'in_review'] } }),
                 jobsCol.find({ buyerId: req.user.id, status: 'completed' }).toArray()
             ]);
             const moneyGiven = completed.reduce((sum, j) => sum + (j.budget || 0), 0);
-            return res.json({ posted, moneyGiven });
+            return res.json({ posted, ongoing, completedCount: completed.length, moneyGiven });
         }
     } catch (error) {
         next(error);
@@ -921,9 +1137,13 @@ app.get('/api/users-list', authenticate, async (req, res, next) => {
     try {
         const users = await usersCol.find(
             { role: { $ne: 'admin' }, isVerified: 1, id: { $ne: req.user.id } },
-            { projection: { _id: 0, id: 1, name: 1, role: 1, schoolName: 1 } }
+            { projection: { _id: 0, id: 1, name: 1, role: 1, schoolName: 1, bio: 1, profilePhotoUrl: 1 } }
         ).toArray();
-        res.json(users);
+        res.json(users.map((u) => {
+            const hasProfilePhoto = Boolean(u.profilePhotoUrl);
+            delete u.profilePhotoUrl;
+            return { ...u, hasProfilePhoto };
+        }));
     } catch (error) {
         next(error);
     }
@@ -935,6 +1155,11 @@ app.post('/api/jobs', authenticate, async (req, res, next) => {
         const title = req.body.title?.trim();
         const description = req.body.description?.trim();
         const budget = Number(req.body.budget);
+        const category = JOB_CATEGORIES.includes(req.body.category) ? req.body.category : 'Web Development';
+        const timeline = String(req.body.timeline ?? '').trim();
+        const skillsRequired = String(req.body.skillsRequired ?? '').trim();
+        const deliverables = String(req.body.deliverables ?? '').trim();
+
         if (req.user.role !== 'buyer') return res.status(403).json({ error: 'Only buyers can post projects.' });
         const buyer = await usersCol.findOne({ id: req.user.id, role: 'buyer' });
         if (!buyer?.isVerified) {
@@ -943,16 +1168,25 @@ app.post('/api/jobs', authenticate, async (req, res, next) => {
         if (!title || title.length > 120 || !description || description.length > 5000 || !Number.isSafeInteger(budget) || budget <= 0) {
             return res.status(400).json({ error: 'Enter a title, description, and positive whole-number budget.' });
         }
+        if (timeline.length > 80 || skillsRequired.length > 200 || deliverables.length > 1000) {
+            return res.status(400).json({ error: 'Project details exceed allowed length.' });
+        }
+
         const jobId = await nextSequence('jobs');
         await jobsCol.insertOne({
             id: jobId,
             buyerId: req.user.id,
             developerId: null,
             title,
+            category,
+            timeline: timeline || 'Flexible',
+            skillsRequired,
+            deliverables,
             description,
             budget,
             status: 'open',
             deliverableUrl: null,
+            revisionNote: null,
             reviewScore: null,
             reviewText: null,
             fundedUtr: null,
@@ -987,18 +1221,32 @@ app.get('/api/my-jobs', authenticate, async (req, res, next) => {
         if (req.user.role === 'buyer') {
             const jobs = await jobsCol.find({ buyerId: req.user.id }).sort({ createdAt: -1 }).toArray();
             const jobIds = jobs.map((j) => j.id);
-            const bidCounts = await bidsCol.aggregate([
-                { $match: { jobId: { $in: jobIds } } },
-                { $group: { _id: '$jobId', count: { $sum: 1 } } }
-            ]).toArray();
+            const devIds = [...new Set(jobs.map((j) => j.developerId).filter(Boolean))];
+            const [bidCounts, devs] = await Promise.all([
+                bidsCol.aggregate([
+                    { $match: { jobId: { $in: jobIds } } },
+                    { $group: { _id: '$jobId', count: { $sum: 1 } } }
+                ]).toArray(),
+                devIds.length ? usersCol.find({ id: { $in: devIds } }).toArray() : []
+            ]);
             const countMap = new Map(bidCounts.map((c) => [c._id, c.count]));
-            return res.json(jobs.map((j) => ({ ...j, bidCount: countMap.get(j.id) || 0 })));
+            const devMap = new Map(devs.map((u) => [u.id, u.name]));
+            return res.json(jobs.map((j) => ({
+                ...j,
+                category: j.category || 'Web Development',
+                bidCount: countMap.get(j.id) || 0,
+                devName: devMap.get(j.developerId) || null
+            })));
         } else {
             const jobs = await jobsCol.find({ developerId: req.user.id }).sort({ createdAt: -1 }).toArray();
             const buyerIds = [...new Set(jobs.map((j) => j.buyerId).filter(Boolean))];
             const buyers = await usersCol.find({ id: { $in: buyerIds } }).toArray();
             const buyerMap = new Map(buyers.map((u) => [u.id, u.name]));
-            return res.json(jobs.map((j) => ({ ...j, buyerName: buyerMap.get(j.buyerId) || 'Deleted User' })));
+            return res.json(jobs.map((j) => ({
+                ...j,
+                category: j.category || 'Web Development',
+                buyerName: buyerMap.get(j.buyerId) || 'Deleted User'
+            })));
         }
     } catch (error) {
         next(error);
@@ -1013,7 +1261,12 @@ app.get('/api/jobs', authenticate, async (req, res, next) => {
         const buyerMap = new Map(buyers.map((u) => [u.id, u]));
         res.json(jobs.map((j) => {
             const buyer = buyerMap.get(j.buyerId);
-            return { ...j, buyerName: buyer?.name || 'Client', buyerSchool: buyer?.schoolName || 'Independent Client' };
+            return {
+                ...j,
+                category: j.category || 'Web Development',
+                buyerName: buyer?.name || 'Client',
+                buyerSchool: buyer?.schoolName || 'Independent Client'
+            };
         }));
     } catch (error) {
         next(error);
@@ -1121,17 +1374,23 @@ app.post('/api/bids/:id/accept', authenticate, async (req, res, next) => {
     }
 });
 
-// Buyer funds specific project via UTR (with timestamp audit)
+// Buyer funds specific project via UTR (with duplicate-UTR protection)
 app.post('/api/jobs/:id/fund-utr', authenticate, async (req, res, next) => {
     try {
         const jobId = parseIntId(req.params.id);
-        if (!jobId || req.user.role !== 'buyer' || !/^[0-9]{12}$/.test(req.body.utr || '')) {
+        const utr = String(req.body.utr || '').trim();
+        if (!jobId || req.user.role !== 'buyer' || !/^[0-9]{12}$/.test(utr)) {
             return res.status(400).json({ error: 'Enter a valid 12-digit UTR.' });
         }
+        const duplicateUtr = await jobsCol.findOne({ fundedUtr: utr, id: { $ne: jobId } });
+        if (duplicateUtr) {
+            return res.status(400).json({ error: 'This 12-digit UTR has already been submitted for another project.' });
+        }
+
         const fundedAt = new Date().toISOString();
         const result = await jobsCol.updateOne(
             { id: jobId, buyerId: req.user.id, status: 'awaiting_payment', fundedUtr: null },
-            { $set: { fundedUtr: req.body.utr, fundedAt } }
+            { $set: { fundedUtr: utr, fundedAt } }
         );
         if (!result.modifiedCount) return res.status(400).json({ error: 'This project is not awaiting a funding confirmation.' });
         res.json({ success: true, message: 'UTR submitted for admin verification.', fundedAt });
@@ -1140,7 +1399,7 @@ app.post('/api/jobs/:id/fund-utr', authenticate, async (req, res, next) => {
     }
 });
 
-// --- WORKSPACE & COMPLETION ---
+// --- WORKSPACE, REVISION & COMPLETION ---
 app.get('/api/jobs/:id/workspace', authenticate, async (req, res, next) => {
     try {
         const jobId = parseIntId(req.params.id);
@@ -1172,13 +1431,34 @@ app.post('/api/jobs/:id/messages', authenticate, async (req, res, next) => {
         if (!job) return res.status(404).json({ error: 'Workspace not found or access denied.' });
 
         const msgId = await nextSequence('messages');
+        const createdAt = new Date().toISOString();
         await messagesCol.insertOne({
             id: msgId,
             jobId,
             senderId: req.user.id,
             text,
-            createdAt: new Date().toISOString()
+            createdAt
         });
+
+        // Notify recipient via email if enabled (throttled to 1 email per 10 mins per project/recipient)
+        const recipientId = req.user.id === job.buyerId ? job.developerId : job.buyerId;
+        if (recipientId && isEmailConfigured) {
+            const [sender, recipient] = await Promise.all([
+                usersCol.findOne({ id: req.user.id }, { projection: { name: 1 } }),
+                usersCol.findOne({ id: recipientId }, { projection: { id: 1, name: 1, email: 1, notifyChatEmail: 1, lastChatEmailNotifiedAt: 1 } })
+            ]);
+            const wantsEmail = recipient && recipient.notifyChatEmail !== false && recipient.email;
+            const lastSentMs = recipient?.lastChatEmailNotifiedAt ? new Date(recipient.lastChatEmailNotifiedAt).getTime() : 0;
+            if (wantsEmail && (Date.now() - lastSentMs > 10 * 60 * 1000)) {
+                await usersCol.updateOne({ id: recipient.id }, { $set: { lastChatEmailNotifiedAt: createdAt } });
+                sendEmail({
+                    to: recipient.email,
+                    subject: `New Workspace Message on "${job.title}" - TechnoDev`,
+                    html: `<p>Hi ${escapeHtml(recipient.name)},</p><p><b>${escapeHtml(sender?.name || 'Your project partner')}</b> sent a message in <b>${escapeHtml(job.title)}</b>:</p><blockquote style="border-left:3px solid #3b82f6;padding-left:12px;color:#334155;">${escapeHtml(text)}</blockquote><p><a href="${APP_BASE_URL}">Open TechnoDev Workspace to reply</a></p>`
+                }).catch((err) => console.error('Chat email notification failed:', err));
+            }
+        }
+
         res.json({ success: true });
     } catch (error) {
         next(error);
@@ -1197,9 +1477,38 @@ app.post('/api/jobs/:id/submit', authenticate, async (req, res, next) => {
         if (deliverable.protocol !== 'https:') return res.status(400).json({ error: 'Delivery URLs must use HTTPS.' });
         const result = await jobsCol.updateOne(
             { id: jobId, developerId: req.user.id, status: 'in_progress' },
-            { $set: { status: 'in_review', deliverableUrl: deliverable.href } }
+            { $set: { status: 'in_review', deliverableUrl: deliverable.href, revisionNote: null } }
         );
         if (!result.modifiedCount) return res.status(400).json({ error: 'This project is not ready for delivery.' });
+        res.json({ success: true });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// Buyer disapproves / requests revision so developer can rework and resubmit
+app.post('/api/jobs/:id/request-revision', authenticate, async (req, res, next) => {
+    try {
+        const jobId = parseIntId(req.params.id);
+        const note = String(req.body.note ?? '').trim();
+        if (req.user.role !== 'buyer' || !jobId || !note || note.length > 2000) {
+            return res.status(400).json({ error: 'Enter clear revision instructions (1–2,000 characters).' });
+        }
+        const job = await jobsCol.findOne({ id: jobId, buyerId: req.user.id, status: 'in_review' });
+        if (!job) return res.status(400).json({ error: 'This project is not currently under review.' });
+
+        await jobsCol.updateOne(
+            { id: jobId },
+            { $set: { status: 'in_progress', revisionNote: note } }
+        );
+        const msgId = await nextSequence('messages');
+        await messagesCol.insertOne({
+            id: msgId,
+            jobId,
+            senderId: req.user.id,
+            text: `🔄 Revision Requested: ${note}`,
+            createdAt: new Date().toISOString()
+        });
         res.json({ success: true });
     } catch (error) {
         next(error);
@@ -1217,7 +1526,7 @@ app.post('/api/jobs/:id/complete', authenticate, async (req, res, next) => {
         }
         const result = await jobsCol.updateOne(
             { id: jobId, buyerId: req.user.id, status: 'in_review', fundingVerified: 1 },
-            { $set: { status: 'completed', reviewScore: score, reviewText: review } }
+            { $set: { status: 'completed', reviewScore: score, reviewText: review, revisionNote: null } }
         );
         if (!result.modifiedCount) return res.status(400).json({ error: 'Only a funded project under review can be completed.' });
         res.json({ success: true });
@@ -1236,6 +1545,68 @@ app.post('/api/jobs/:id/request-payout', authenticate, async (req, res, next) =>
             { $set: { payoutRequested: 1 } }
         );
         if (!result.modifiedCount) return res.status(400).json({ error: 'Payout is unavailable or has already been requested.' });
+        res.json({ success: true });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// --- ANNOUNCEMENTS (ADMIN PUBLISH + USER FEED + EMAIL BLAST) ---
+app.get('/api/announcements', authenticate, async (req, res, next) => {
+    try {
+        const list = await announcementsCol.find().sort({ createdAt: -1 }).limit(30).toArray();
+        res.json(list.map(({ _id, ...rest }) => rest));
+    } catch (error) {
+        next(error);
+    }
+});
+
+app.post('/api/admin/announcements', authenticate, requireAdmin, async (req, res, next) => {
+    try {
+        const title = String(req.body.title ?? '').trim();
+        const message = String(req.body.message ?? '').trim();
+        const sendEmailBlast = Boolean(req.body.sendEmailBlast);
+        if (!title || title.length > 140 || !message || message.length > 3000) {
+            return res.status(400).json({ error: 'Enter an announcement title and message.' });
+        }
+
+        const id = await nextSequence('announcements');
+        const createdAt = new Date().toISOString();
+        const announcement = { id, title, message, createdAt };
+        await announcementsCol.insertOne(announcement);
+
+        let emailedCount = 0;
+        if (sendEmailBlast && isEmailConfigured) {
+            const subscribers = await usersCol.find(
+                { role: { $ne: 'admin' }, isEmailVerified: 1, notifyAnnouncementEmail: { $ne: false } },
+                { projection: { email: 1, name: 1 } }
+            ).toArray();
+            const uniqueEmails = [...new Set(subscribers.map((u) => u.email).filter(Boolean))];
+            for (const toEmail of uniqueEmails) {
+                try {
+                    await sendEmail({
+                        to: toEmail,
+                        subject: `📢 TechnoDev Announcement: ${title}`,
+                        html: `<h2>${escapeHtml(title)}</h2><p style="white-space:pre-line;">${escapeHtml(message)}</p><hr><p style="font-size:12px;color:#64748b;">You received this because Announcement Email Notifications are enabled in your TechnoDev Settings. <a href="${APP_BASE_URL}">Open TechnoDev</a></p>`
+                    });
+                    emailedCount++;
+                } catch (err) {
+                    console.error(`Announcement email failed for ${toEmail}:`, err);
+                }
+            }
+        }
+
+        res.json({ success: true, announcement, emailedCount });
+    } catch (error) {
+        next(error);
+    }
+});
+
+app.delete('/api/admin/announcements/:id', authenticate, requireAdmin, async (req, res, next) => {
+    try {
+        const id = parseIntId(req.params.id);
+        if (!id) return res.status(400).json({ error: 'Invalid announcement ID.' });
+        await announcementsCol.deleteOne({ id });
         res.json({ success: true });
     } catch (error) {
         next(error);
@@ -1282,43 +1653,19 @@ app.post('/api/report', authenticate, async (req, res, next) => {
     }
 });
 
-// Protected admin-only School ID viewer (streams directly from Google Drive or local fallback)
+// Protected admin-only School ID viewer
 app.get('/api/admin/id-card/:userId', authenticate, requireAdmin, async (req, res, next) => {
     try {
         const userId = parseIntId(req.params.userId);
         const user = userId ? await usersCol.findOne({ id: userId }) : null;
         if (!user?.idCardUrl) return res.status(404).send('ID card not found.');
-
-        if (user.idCardUrl.startsWith('gdrive:')) {
-            if (!driveClient) return res.status(503).send('Google Drive credentials are not configured on this server.');
-            const fileId = user.idCardUrl.slice('gdrive:'.length);
-            if (!/^[a-zA-Z0-9_-]+$/.test(fileId)) return res.status(400).send('Invalid Drive file ID.');
-
-            const meta = await driveClient.files.get({ fileId, fields: 'mimeType,name' });
-            const streamRes = await driveClient.files.get({ fileId, alt: 'media' }, { responseType: 'stream' });
-            res.setHeader('Content-Type', meta.data.mimeType || 'image/jpeg');
-            res.setHeader('Cache-Control', 'private, no-store');
-            streamRes.data.on('error', (err) => next(err));
-            return streamRes.data.pipe(res);
-        }
-
-        const filename = path.basename(user.idCardUrl);
-        if (!/^[a-f0-9]{32}\.(?:jpg|jpeg|png|webp)$/i.test(filename)) {
-            return res.status(400).send('Invalid file reference.');
-        }
-        for (const dir of [localFallbackUploadDir, legacyUploadDir]) {
-            const fullPath = path.join(dir, filename);
-            if (fs.existsSync(fullPath)) {
-                return res.sendFile(fullPath);
-            }
-        }
-        res.status(404).send('ID card file missing.');
+        return streamStoredImage(user.idCardUrl, res, next);
     } catch (error) {
         next(error);
     }
 });
 
-// Admin queue for under-18 student ID verification (both under-18 developers & under-18 buyers)
+// Admin queue for under-18 student ID verification
 app.get('/api/admin/pending', authenticate, requireAdmin, async (req, res, next) => {
     try {
         const rows = await usersCol.find(
@@ -1374,6 +1721,7 @@ app.delete('/api/admin/users/:id', authenticate, requireAdmin, async (req, res, 
         await followsCol.deleteMany({ $or: [{ followerId: userId }, { followingId: userId }] });
         await usersCol.deleteOne({ id: userId });
         if (user.idCardUrl) await removeStoredFile(user.idCardUrl);
+        if (user.profilePhotoUrl) await removeStoredFile(user.profilePhotoUrl);
         res.json({ success: true });
     } catch (error) {
         next(error);
@@ -1426,7 +1774,7 @@ app.get('/api/admin/users', authenticate, requireAdmin, async (req, res, next) =
     }
 });
 
-// Admin Banking & Project Escrow Trackers (with incoming & outgoing timestamps)
+// Admin Banking & Project Escrow Trackers
 app.get('/api/admin/banking', authenticate, requireAdmin, async (req, res, next) => {
     try {
         const [completedFunded, pendingPayoutJobs, escrowJobs, completedPayoutJobs] = await Promise.all([
@@ -1542,7 +1890,7 @@ app.post('/api/admin/pay-job/:id', authenticate, requireAdmin, async (req, res, 
 app.use((err, req, res, next) => {
     console.error(err);
     if (res.headersSent) return next(err);
-    if (err instanceof multer.MulterError) return res.status(400).json({ error: 'ID image must be 5 MB or smaller.' });
+    if (err instanceof multer.MulterError) return res.status(400).json({ error: 'Image must be 5 MB or smaller.' });
     if (err.message?.startsWith('Only JPEG')) return res.status(400).json({ error: err.message });
     if (err.message?.startsWith('Google Drive storage')) return res.status(503).json({ error: err.message });
     res.status(500).json({ error: 'An unexpected server error occurred.' });
